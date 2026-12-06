@@ -107,6 +107,10 @@ pub struct SearchConfig {
     pub max_engines: usize,
     pub max_query_len: usize,
     pub safe_search: SafeSearch,
+    /// Consecutive failures before an engine's circuit opens.
+    pub breaker_threshold: u32,
+    /// How long an open circuit stays open, in seconds.
+    pub breaker_cooldown_secs: u64,
 }
 
 impl Default for SearchConfig {
@@ -118,6 +122,8 @@ impl Default for SearchConfig {
             max_engines: 8,
             max_query_len: 512,
             safe_search: SafeSearch::Moderate,
+            breaker_threshold: 3,
+            breaker_cooldown_secs: 60,
         }
     }
 }

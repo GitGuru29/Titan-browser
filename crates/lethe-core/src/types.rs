@@ -6,8 +6,11 @@ use std::time::Duration;
 use async_trait::async_trait;
 use lethe_http::HttpClient;
 use serde::{Deserialize, Serialize};
+use tokio::sync::Semaphore;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
+
+use crate::breaker::BreakerRegistry;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SafeSearch {
@@ -127,6 +130,10 @@ pub struct SearchCtx {
     pub max_hits: usize,
     pub http: Arc<HttpClient>,
     pub cancel: CancellationToken,
+    /// Global bound on concurrent upstream requests, shared across searches.
+    pub limit: Arc<Semaphore>,
+    /// Shared per-engine circuit breakers.
+    pub breakers: Arc<BreakerRegistry>,
 }
 
 #[async_trait]

@@ -803,6 +803,7 @@ dependencies = [
  "lethe-core",
  "lethe-http",
  "serde",
+ "serde_json",
  "url",
 ]
 

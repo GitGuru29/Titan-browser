@@ -25,8 +25,8 @@ runs and streams):
 | `lethe-privacy` | tracker-param stripping, dedup canonicalization, safe hrefs |
 | `lethe-cache` | byte-budgeted in-memory LRU with TTL |
 | `lethe-http` | shared `reqwest`/rustls client, no cookies, hard body cap, proxy egress |
-| `lethe-core` | domain types, `Engine` trait, orchestrator (deadline + cancellation), RRF fusion |
-| `lethe-engines` | offline `mock` engine + best-effort DuckDuckGo HTML adapter |
+| `lethe-core` | domain types, `Engine` trait, orchestrator (deadline + cancellation, global concurrency limit), circuit breakers, RRF fusion |
+| `lethe-engines` | offline `mock`, best-effort DuckDuckGo HTML, and SearXNG federation adapters |
 | `lethe-web` | axum server, server-rendered UI, SSE streaming API, security headers |
 | `lethe` (bin) | wires config → client → engines → cache → axum |
 
@@ -60,6 +60,8 @@ worker_threads = 4
 deadline_ms = 4000
 per_engine_timeout_ms = 2500
 max_hits_per_engine = 20
+breaker_threshold = 3       # consecutive failures before an engine is skipped
+breaker_cooldown_secs = 60
 
 [egress]
 mode = "direct"          # "direct" | "tor" | "proxy"
@@ -73,6 +75,13 @@ ttl_secs = 600
 enabled = true
 kind = "html"
 weight = 0.8
+
+# Federate to a SearXNG (or another Lethe) instance's JSON API.
+[engines.searxng_federation]
+enabled = false
+kind = "searxng"
+base_url = "https://searx.example.org"
+weight = 1.0
 ```
 
 See [`config/lethe.example.toml`](config/lethe.example.toml) for all options.
@@ -114,6 +123,7 @@ as swappable. Respect upstream rate limits and terms.
 
 ## Roadmap
 
-M0/M1 are done. Next per the design doc: more adapters (JSON APIs + SearXNG federation),
-circuit breakers and per-engine rate limiting, a benchmark/memory harness, and the
-opt-in media proxy. See §16 of the architecture document.
+M0/M1 plus circuit breakers, a global concurrency limit, and SearXNG federation are
+done. Next per the design doc: per-engine token-bucket rate limiting, more JSON API
+adapters, a benchmark/memory harness, and the opt-in media proxy. See §16 of the
+architecture document.

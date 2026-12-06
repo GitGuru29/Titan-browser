@@ -16,13 +16,13 @@ use futures::Stream;
 use lethe_cache::Cache;
 use lethe_config::{Config, SafeSearch as ConfigSafeSearch};
 use lethe_core::{
-    execute, Engine, EngineStat, FusedHit, Query as CoreQuery, SafeSearch, SearchCtx, SearchEvent,
-    SearchOutcome,
+    execute, BreakerRegistry, Engine, EngineStat, FusedHit, Query as CoreQuery, SafeSearch,
+    SearchCtx, SearchEvent, SearchOutcome,
 };
 use lethe_http::HttpClient;
 use maud::{html, Markup, DOCTYPE};
 use serde::Deserialize;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, Semaphore};
 use tokio_util::sync::CancellationToken;
 
 #[derive(Clone)]
@@ -31,6 +31,8 @@ pub struct AppState {
     pub engines: Arc<Vec<Arc<dyn Engine>>>,
     pub http: Arc<HttpClient>,
     pub cache: Arc<Cache>,
+    pub breakers: Arc<BreakerRegistry>,
+    pub limit: Arc<Semaphore>,
 }
 
 impl AppState {
@@ -39,12 +41,16 @@ impl AppState {
         engines: Arc<Vec<Arc<dyn Engine>>>,
         http: Arc<HttpClient>,
         cache: Arc<Cache>,
+        breakers: Arc<BreakerRegistry>,
+        limit: Arc<Semaphore>,
     ) -> Self {
         Self {
             config,
             engines,
             http,
             cache,
+            breakers,
+            limit,
         }
     }
 }
@@ -151,6 +157,8 @@ fn make_ctx(state: &AppState) -> SearchCtx {
         max_hits: state.config.search.max_hits_per_engine,
         http: state.http.clone(),
         cancel: CancellationToken::new(),
+        limit: state.limit.clone(),
+        breakers: state.breakers.clone(),
     }
 }
 
@@ -285,6 +293,7 @@ async fn health(State(state): State<AppState>) -> Json<serde_json::Value> {
         "engines": state.engines.iter().map(|e| e.id().to_string()).collect::<Vec<_>>(),
         "cache_bytes": state.cache.used_bytes(),
         "cache_entries": state.cache.len(),
+        "breakers_open": state.breakers.open_count(),
         "egress": format!("{:?}", state.config.egress.mode).to_lowercase(),
     }))
 }

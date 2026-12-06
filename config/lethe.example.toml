@@ -24,6 +24,9 @@ max_engines = 8
 safe_search = "moderate"
 # Max accepted query length, in characters.
 max_query_len = 512
+# After this many consecutive failures an engine is skipped for a cooldown.
+breaker_threshold = 3
+breaker_cooldown_secs = 60
 
 [cache]
 # In-memory only, byte-budgeted. 0 disables the cache (maximum privacy:
@@ -110,7 +113,7 @@ api_key_env = "LETHE_KAGI_KEY"
 [engines.searxng_federation]
 enabled = false
 weight = 1.0
-kind = "json"
+kind = "searxng"
 base_url = "https://searx.example.org"
 # Only send the query, never anything identifying.
 categories = ["general"]

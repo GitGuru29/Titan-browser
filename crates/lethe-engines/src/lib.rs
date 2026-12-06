@@ -2,7 +2,7 @@
 
 mod adapters;
 
-pub use adapters::{DuckDuckGoEngine, MockEngine};
+pub use adapters::{DuckDuckGoEngine, MockEngine, SearxngEngine};
 
 use std::sync::Arc;
 
@@ -25,7 +25,27 @@ pub fn build_engines(cfg: &Config) -> Vec<Arc<dyn Engine>> {
                     out.push(Arc::new(DuckDuckGoEngine::new(ec.weight)));
                 }
             }
-            // "json" / "domain" adapters are added behind the same trait later.
+            "searxng" => {
+                if let Some(base_url) = &ec.base_url {
+                    out.push(Arc::new(SearxngEngine::new(
+                        name.clone(),
+                        base_url.clone(),
+                        ec.weight,
+                        ec.categories.clone(),
+                    )));
+                }
+            }
+            // A generic JSON engine named `searx*` is treated as federation.
+            "json" if name.starts_with("searx") => {
+                if let Some(base_url) = &ec.base_url {
+                    out.push(Arc::new(SearxngEngine::new(
+                        name.clone(),
+                        base_url.clone(),
+                        ec.weight,
+                        ec.categories.clone(),
+                    )));
+                }
+            }
             _ => {}
         }
     }
