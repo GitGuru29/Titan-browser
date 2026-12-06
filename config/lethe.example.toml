@@ -1,0 +1,122 @@
+# Lethe example configuration.
+# Copy to /etc/lethe/lethe.toml (or ~/.config/lethe/lethe.toml) and edit.
+# Every value below is validated at startup; unknown keys are rejected.
+
+[server]
+# Bind to loopback by default. Exposing this publicly turns it into an
+# anonymizing proxy and invites abuse. You have been warned.
+bind = "127.0.0.1:8080"
+# Metasearch is IO-bound. 2-4 workers is plenty even on many-core boxes.
+worker_threads = 4
+# Optional SIGHUP reload of engine enable/disable + weights (never per request).
+hot_reload = true
+
+[search]
+# Hard wall-clock budget for one search request.
+deadline_ms = 4000
+# Per-engine budget; slow engines are cancelled and reported as unavailable.
+per_engine_timeout_ms = 2500
+# Cap on results requested/kept per engine. Keeps memory and fusion bounded.
+max_hits_per_engine = 20
+# Never fan out to more than this many engines for a single query.
+max_engines = 8
+# off | moderate | strict  (normalized across engines)
+safe_search = "moderate"
+# Max accepted query length, in characters.
+max_query_len = 512
+
+[cache]
+# In-memory only, byte-budgeted. 0 disables the cache (maximum privacy:
+# a shared cache is a cross-query side channel).
+max_bytes = 33554432   # 32 MiB
+ttl_secs = 600         # 10 minutes
+# Serve stale results while refreshing in the background (optional).
+stale_while_revalidate = false
+
+[egress]
+# direct | tor | proxy
+#   direct -> upstreams see this server's IP (queries are linkable by IP)
+#   tor    -> route via SOCKS5; Lethe refuses to start if unreachable
+#   proxy  -> generic SOCKS/HTTP proxy
+mode = "direct"
+socks = "127.0.0.1:9050"
+# Optional HTTP proxy (used when mode = "proxy").
+# http = "http://127.0.0.1:3128"
+# Global cap on concurrent upstream requests (sets an upper bound on RAM/politeness).
+max_concurrent_requests = 64
+
+[http]
+connect_timeout_ms = 2000
+# Abort an upstream body past this size (guards against huge/hostile responses).
+max_body_bytes = 1572864   # 1.5 MiB
+# Advertise compression; decompression is capped to guard against zip bombs.
+compression = ["gzip", "br"]
+# DoH resolver (optional). Empty = system resolver via hickory cache.
+# doh_url = "https://dns.quad9.net/dns-query"
+
+[privacy]
+# Strip known tracking parameters (utm_*, fbclid, gclid, ...) from displayed URLs.
+strip_trackers = true
+# Never send a Referer upstream or emit one from the UI.
+send_referrer = false
+# NEVER enable in production: lets query text appear in logs.
+debug_log_queries = false
+# If true, never read from or write to the result cache.
+no_cache_mode = false
+
+[ui]
+# Show per-engine timing and unavailable engines (helpful, still no query log).
+show_engine_timings = true
+# Do not auto-load remote thumbnails/favicons (would leak the user's IP).
+load_remote_media = false
+# Theme: "auto" | "light" | "dark"
+theme = "auto"
+
+# ---------------------------------------------------------------------------
+# Engines. Add/remove as you like. Prefer official APIs; HTML scrapers are
+# best-effort and may break when upstream markup changes.
+# ---------------------------------------------------------------------------
+
+[engines.mojeek]
+enabled = true
+weight = 1.0
+kind = "json"          # has a documented API
+
+[engines.marginalia]
+enabled = true
+weight = 1.0
+kind = "json"
+
+[engines.duckduckgo_html]
+enabled = true
+weight = 0.8
+kind = "html"          # best-effort scraper; expect occasional breakage
+website = "https://html.duckduckgo.com/html/"
+
+[engines.brave]
+enabled = false
+weight = 1.2
+kind = "json"
+api_key_env = "LETHE_BRAVE_KEY"
+
+[engines.kagi]
+enabled = false
+weight = 1.3
+kind = "json"
+api_key_env = "LETHE_KAGI_KEY"
+
+# Federate to another SearXNG (or Lethe) instance's JSON API. Powerful: one
+# adapter multiplies coverage. Point at an instance you trust.
+[engines.searxng_federation]
+enabled = false
+weight = 1.0
+kind = "json"
+base_url = "https://searx.example.org"
+# Only send the query, never anything identifying.
+categories = ["general"]
+
+[engines.wikipedia]
+enabled = true
+weight = 1.0
+kind = "domain"        # vertical API, cheap and stable
+language = "en"
