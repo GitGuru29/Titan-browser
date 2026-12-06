@@ -7,6 +7,8 @@
 use async_trait::async_trait;
 use lethe_core::{Engine, EngineError, Query, RawHit, SearchCtx};
 
+use super::common::{extract_json_hits, send_and_read};
+
 pub struct SearxngEngine {
     name: String,
     base_url: String,
@@ -47,23 +49,7 @@ impl Engine for SearxngEngine {
             request = request.query(&[("categories", self.categories.join(","))]);
         }
 
-        let response = request
-            .send()
-            .await
-            .map_err(|e| EngineError::Other(e.to_string()))?;
-
-        let status = response.status();
-        match status.as_u16() {
-            403 | 429 => return Err(EngineError::Blocked),
-            s if !(200..300).contains(&s) => return Err(EngineError::Http(s)),
-            _ => {}
-        }
-
-        let body = ctx
-            .http
-            .read_capped(response)
-            .await
-            .map_err(|e| EngineError::Other(e.to_string()))?;
+        let body = send_and_read(ctx, request).await?;
 
         parse(&body, &self.name, ctx.max_hits).map_err(|_| EngineError::Parse)
     }
@@ -73,34 +59,14 @@ fn parse(body: &str, engine: &str, max: usize) -> Result<Vec<RawHit>, ()> {
     let value: serde_json::Value = serde_json::from_str(body).map_err(|_| ())?;
     let results = value.get("results").and_then(|r| r.as_array()).ok_or(())?;
 
-    Ok(results
-        .iter()
-        .take(max)
-        .enumerate()
-        .filter_map(|(i, item)| {
-            let url = item.get("url")?.as_str()?.to_string();
-            if url.is_empty() {
-                return None;
-            }
-            let title = item
-                .get("title")
-                .and_then(|t| t.as_str())
-                .unwrap_or("")
-                .to_string();
-            let snippet = item
-                .get("content")
-                .and_then(|c| c.as_str())
-                .unwrap_or("")
-                .to_string();
-            Some(RawHit {
-                url,
-                title,
-                snippet,
-                rank: (i + 1) as u16,
-                engine: engine.to_string(),
-            })
-        })
-        .collect())
+    Ok(extract_json_hits(
+        results,
+        engine,
+        max,
+        "url",
+        "title",
+        "content",
+    ))
 }
 
 #[cfg(test)]

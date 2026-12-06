@@ -9,6 +9,13 @@ lethe-config = { path = "../lethe-config" }
 lethe-core = { path = "../lethe-core" }
 lethe-http = { path = "../lethe-http" }
 async-trait.workspace = true
+reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+tracing.workspace = true
 url.workspace = true
+
+[dev-dependencies]
+axum.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true

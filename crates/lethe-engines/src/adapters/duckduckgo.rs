@@ -8,6 +8,8 @@
 use async_trait::async_trait;
 use lethe_core::{Engine, EngineError, Query, RawHit, SearchCtx};
 
+use super::common::{send_and_read, strip_tags, unescape_html};
+
 pub struct DuckDuckGoEngine {
     weight: f32,
 }
@@ -29,7 +31,7 @@ impl Engine for DuckDuckGoEngine {
     }
 
     async fn search(&self, ctx: &SearchCtx, q: &Query) -> Result<Vec<RawHit>, EngineError> {
-        let response = ctx
+        let request = ctx
             .http
             .client()
             .get("https://html.duckduckgo.com/html/")
@@ -38,23 +40,9 @@ impl Engine for DuckDuckGoEngine {
             .header(
                 "Accept",
                 "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-            )
-            .send()
-            .await
-            .map_err(|e| EngineError::Other(e.to_string()))?;
+            );
 
-        let status = response.status();
-        match status.as_u16() {
-            403 | 429 => return Err(EngineError::Blocked),
-            s if !(200..300).contains(&s) => return Err(EngineError::Http(s)),
-            _ => {}
-        }
-
-        let body = ctx
-            .http
-            .read_capped(response)
-            .await
-            .map_err(|e| EngineError::Other(e.to_string()))?;
+        let body = send_and_read(ctx, request).await?;
 
         let hits = parse(&body, ctx.max_hits);
         if hits.is_empty() {
@@ -160,65 +148,6 @@ fn normalize_ddg_href(href: &str) -> String {
         return absolute;
     }
     absolute
-}
-
-fn strip_tags(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
-    let mut in_tag = false;
-    for ch in input.chars() {
-        match ch {
-            '<' => in_tag = true,
-            '>' => in_tag = false,
-            _ if !in_tag => out.push(ch),
-            _ => {}
-        }
-    }
-    out
-}
-
-fn unescape_html(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
-    let bytes = input.as_bytes();
-    let mut i = 0;
-    while i < input.len() {
-        if bytes[i] == b'&' {
-            if let Some(semi) = input[i..].find(';') {
-                let entity = &input[i + 1..i + semi];
-                if let Some(ch) = decode_entity(entity) {
-                    out.push(ch);
-                    i += semi + 1;
-                    continue;
-                }
-            }
-        }
-        let ch = input[i..].chars().next().unwrap();
-        out.push(ch);
-        i += ch.len_utf8();
-    }
-    out
-}
-
-fn decode_entity(entity: &str) -> Option<char> {
-    match entity {
-        "amp" => Some('&'),
-        "lt" => Some('<'),
-        "gt" => Some('>'),
-        "quot" => Some('"'),
-        "apos" => Some('\''),
-        "nbsp" => Some(' '),
-        _ => {
-            if let Some(hex) = entity
-                .strip_prefix("#x")
-                .or_else(|| entity.strip_prefix("#X"))
-            {
-                u32::from_str_radix(hex, 16).ok().and_then(char::from_u32)
-            } else if let Some(dec) = entity.strip_prefix('#') {
-                dec.parse::<u32>().ok().and_then(char::from_u32)
-            } else {
-                None
-            }
-        }
-    }
 }
 
 #[cfg(test)]

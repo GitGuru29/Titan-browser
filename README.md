@@ -26,7 +26,7 @@ runs and streams):
 | `lethe-cache` | byte-budgeted in-memory LRU with TTL |
 | `lethe-http` | shared `reqwest`/rustls client, no cookies, hard body cap, proxy egress |
 | `lethe-core` | domain types, `Engine` trait, orchestrator (deadline + cancellation, global concurrency limit), circuit breakers, per-engine rate limiting, RRF fusion |
-| `lethe-engines` | offline `mock`, best-effort DuckDuckGo HTML, and SearXNG federation adapters |
+| `lethe-engines` | offline `mock`, DuckDuckGo HTML, SearXNG federation, Wikipedia, Marginalia, Brave, and Mojeek JSON adapters |
 | `lethe-web` | axum server, server-rendered UI, SSE streaming API, security headers |
 | `lethe` (bin) | wires config → client → engines → cache → axum |
 
@@ -146,6 +146,6 @@ as swappable. Respect upstream rate limits and terms.
 ## Roadmap
 
 M0/M1 plus circuit breakers, a global concurrency limit, per-engine rate limiting, an
-integration test suite, a fusion benchmark, a smoke script and a hardened systemd unit
-are done. Next per the design doc: more JSON API adapters, a memory/RSS regression
-harness, and the opt-in media proxy. See §16 of the architecture document.
+integration test suite, Wikipedia/Marginalia/Brave/Mojeek JSON adapters, a fusion benchmark,
+a smoke script and a hardened systemd unit are done. Next per the design doc: a memory/RSS
+regression harness and the opt-in media proxy. See §16 of the architecture document.

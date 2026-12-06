@@ -83,14 +83,16 @@ theme = "auto"
 # ---------------------------------------------------------------------------
 
 [engines.mojeek]
-enabled = true
+enabled = false
 weight = 1.0
-kind = "json"          # has a documented API
+kind = "json"          # requires a Mojeek API key
+api_key_env = "LETHE_MOJEEK_KEY"
 
 [engines.marginalia]
 enabled = true
 weight = 1.0
-kind = "json"
+kind = "json"          # defaults to "public" test key if api_key_env is unset
+# api_key_env = "LETHE_MARGINALIA_KEY"
 
 [engines.duckduckgo_html]
 enabled = true
