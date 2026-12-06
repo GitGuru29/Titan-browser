@@ -71,6 +71,34 @@ header.site h1 a {
     font-size: 0.9rem;
 }
 
+.badges {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.4rem;
+    margin-top: 0.65rem;
+}
+
+.badge {
+    display: inline-block;
+    padding: 0.15rem 0.55rem;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--muted);
+    font-size: 0.75rem;
+}
+
+.badge-warn {
+    color: #c2410c;
+    border-color: rgba(194, 65, 12, 0.35);
+}
+
+.badge-ok {
+    color: #15803d;
+    border-color: rgba(21, 128, 61, 0.35);
+}
+
 main {
     max-width: 760px;
     margin: 0 auto;

@@ -89,3 +89,74 @@ impl HttpClient {
         self.read_capped(response).await
     }
 }
+
+/// Probe a SOCKS5 endpoint (e.g. local Tor daemon) by performing the 2-byte
+/// greeting handshake. Refuses silent fallback if the proxy is unreachable.
+pub async fn probe_socks5(addr: &str, timeout: Duration) -> Result<(), HttpError> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let mut stream = tokio::time::timeout(timeout, tokio::net::TcpStream::connect(addr))
+        .await
+        .map_err(|_| HttpError::Request(format!("timed out connecting to SOCKS5 proxy {addr}")))?
+        .map_err(|e| HttpError::Request(format!("cannot connect to SOCKS5 proxy {addr}: {e}")))?;
+
+    // SOCKS5 greeting: version 5, 1 auth method, 0x00 (no authentication).
+    tokio::time::timeout(timeout, stream.write_all(&[0x05, 0x01, 0x00]))
+        .await
+        .map_err(|_| HttpError::Request("timed out writing SOCKS5 greeting".into()))?
+        .map_err(|e| HttpError::Request(format!("failed writing SOCKS5 greeting: {e}")))?;
+
+    let mut reply = [0u8; 2];
+    tokio::time::timeout(timeout, stream.read_exact(&mut reply))
+        .await
+        .map_err(|_| HttpError::Request("timed out reading SOCKS5 greeting reply".into()))?
+        .map_err(|e| HttpError::Request(format!("failed reading SOCKS5 greeting reply: {e}")))?;
+
+    if reply[0] != 0x05 || reply[1] == 0xff {
+        return Err(HttpError::Request(format!(
+            "unexpected SOCKS5 handshake response: [{:#04x}, {:#04x}]",
+            reply[0], reply[1]
+        )));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    #[tokio::test]
+    async fn socks5_probe_succeeds_on_valid_handshake() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap().to_string();
+
+        tokio::spawn(async move {
+            let (mut sock, _) = listener.accept().await.unwrap();
+            let mut req = [0u8; 3];
+            sock.read_exact(&mut req).await.unwrap();
+            assert_eq!(req, [0x05, 0x01, 0x00]);
+            sock.write_all(&[0x05, 0x00]).await.unwrap();
+        });
+
+        probe_socks5(&addr, Duration::from_secs(2)).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn socks5_probe_fails_when_unreachable_or_bad_reply() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap().to_string();
+        drop(listener);
+        assert!(probe_socks5(&addr, Duration::from_millis(200)).await.is_err());
+
+        let bad_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let bad_addr = bad_listener.local_addr().unwrap().to_string();
+        tokio::spawn(async move {
+            let (mut sock, _) = bad_listener.accept().await.unwrap();
+            let mut req = [0u8; 3];
+            let _ = sock.read_exact(&mut req).await;
+            let _ = sock.write_all(&[0x05, 0xff]).await;
+        });
+        assert!(probe_socks5(&bad_addr, Duration::from_secs(1)).await.is_err());
+    }
+}

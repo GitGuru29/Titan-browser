@@ -25,3 +25,4 @@ tracing.workspace = true
 http-body-util = "0.1"
 lethe-engines = { path = "../lethe-engines" }
 tower = { version = "0.5", features = ["util"] }
+tracing-subscriber.workspace = true

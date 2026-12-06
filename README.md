@@ -148,6 +148,7 @@ as swappable. Respect upstream rate limits and terms.
 
 M0/M1 plus circuit breakers, a global concurrency limit, per-engine rate limiting, an
 integration test suite, Wikipedia/Marginalia/Brave/Mojeek JSON adapters, a fusion benchmark,
-a memory/RSS load regression harness, a smoke script and a hardened systemd unit are done.
-Next per the design doc: privacy regression tests, circuit-breaker status UI, and the
-opt-in media proxy. See §16 of the architecture document.
+a memory/RSS load regression harness, Tor SOCKS5 startup probing, UI egress/circuit badges,
+privacy & resilience regression tests, a smoke script and a hardened systemd unit are done.
+Next per the design doc: pagination UI, Kagi adapter, config hot-reload, and the opt-in
+SSRF-guarded media proxy. See §16 of the architecture document.

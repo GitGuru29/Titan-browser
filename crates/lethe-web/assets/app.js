@@ -18,9 +18,21 @@
         return node;
     }
 
+    function safeHref(raw) {
+        if (!raw) return "#";
+        try {
+            const parsed = new URL(raw, window.location.origin);
+            return parsed.protocol === "http:" || parsed.protocol === "https:"
+                ? parsed.href
+                : "#";
+        } catch {
+            return "#";
+        }
+    }
+
     function link(href, text) {
         const a = el("a", "title", text || href);
-        a.href = href;
+        a.href = safeHref(href);
         a.target = "_blank";
         a.rel = "noreferrer noopener";
         return a;
@@ -31,8 +43,9 @@
         const list = el("ol", "results-list");
         for (const hit of outcome.hits || []) {
             const item = el("li", "result");
-            item.append(link(hit.url, hit.title || hit.display_url));
-            item.append(el("cite", null, hit.display_url));
+            const shownUrl = hit.display_url || hit.url;
+            item.append(link(shownUrl, hit.title || shownUrl));
+            item.append(el("cite", null, shownUrl));
             item.append(el("p", "snippet", hit.snippet));
             if (hit.sources && hit.sources.length) {
                 item.append(

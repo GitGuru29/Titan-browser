@@ -14,7 +14,7 @@ use axum::routing::get;
 use axum::{Json, Router};
 use futures::Stream;
 use lethe_cache::Cache;
-use lethe_config::{Config, SafeSearch as ConfigSafeSearch};
+use lethe_config::{Config, EgressMode, SafeSearch as ConfigSafeSearch};
 use lethe_core::{
     execute, BreakerRegistry, Engine, EngineStat, FusedHit, Query as CoreQuery, RateLimiter,
     SafeSearch, SearchCtx, SearchEvent, SearchOutcome,
@@ -180,7 +180,7 @@ fn cache_key(state: &AppState, query: &CoreQuery) -> String {
 }
 
 async fn index(State(state): State<AppState>) -> Html<String> {
-    Html(render_index(&state.config, None))
+    Html(render_index(&state, None))
 }
 
 async fn search_ssr(
@@ -188,12 +188,19 @@ async fn search_ssr(
     QueryParams(params): QueryParams<SearchParams>,
 ) -> Html<String> {
     let Some(query) = build_query(&state, &params) else {
-        return Html(render_index(
-            &state.config,
-            Some("Enter a query to search."),
-        ));
+        return Html(render_index(&state, Some("Enter a query to search.")));
     };
     let raw = query.raw.clone();
+    let key = cache_key(&state, &query);
+    if !state.config.privacy.no_cache_mode {
+        if let Some(json) = state.cache.get(&key) {
+            if let Ok(mut outcome) = serde_json::from_str::<SearchOutcome>(&json) {
+                outcome.cached = true;
+                return Html(render_results(&state, &raw, &outcome));
+            }
+        }
+    }
+
     let engines = select_engines(&state, &query);
     let ctx = make_ctx(&state);
     let (tx, mut rx) = mpsc::channel::<SearchEvent>(64);
@@ -207,8 +214,13 @@ async fn search_ssr(
         elapsed_ms: 0,
         cached: false,
     });
+    if !state.config.privacy.no_cache_mode {
+        if let Ok(json) = serde_json::to_string(&outcome) {
+            state.cache.insert(key, json);
+        }
+    }
 
-    Html(render_results(&state.config, &raw, &outcome))
+    Html(render_results(&state, &raw, &outcome))
 }
 
 async fn search_sse(
@@ -264,10 +276,19 @@ async fn search_sse(
                     }
                 }
 
-                while let Some(event) = rx.recv().await {
+                while let Some(mut event) = rx.recv().await {
+                    if !st.config.privacy.strip_trackers {
+                        if let SearchEvent::Final { outcome } = &mut event {
+                            for hit in &mut outcome.hits {
+                                hit.display_url = hit.url.clone();
+                            }
+                        }
+                    }
                     if let SearchEvent::Final { outcome } = &event {
-                        if let Ok(json) = serde_json::to_string(outcome) {
-                            st.cache.insert(key.clone(), json);
+                        if !st.config.privacy.no_cache_mode {
+                            if let Ok(json) = serde_json::to_string(outcome) {
+                                st.cache.insert(key.clone(), json);
+                            }
                         }
                     }
                     yield sse_item(&event);
@@ -292,12 +313,24 @@ fn sse_item(event: &SearchEvent) -> Result<Event, Infallible> {
 }
 
 async fn health(State(state): State<AppState>) -> Json<serde_json::Value> {
+    let open = state.breakers.open_engines();
+    let open_circuits: Vec<serde_json::Value> = open
+        .iter()
+        .map(|(engine, cooldown_secs)| {
+            serde_json::json!({
+                "engine": engine,
+                "cooldown_secs": cooldown_secs,
+            })
+        })
+        .collect();
+
     Json(serde_json::json!({
         "status": "ok",
         "engines": state.engines.iter().map(|e| e.id().to_string()).collect::<Vec<_>>(),
         "cache_bytes": state.cache.used_bytes(),
         "cache_entries": state.cache.len(),
-        "breakers_open": state.breakers.open_count(),
+        "breakers_open": open.len(),
+        "open_circuits": open_circuits,
         "egress": format!("{:?}", state.config.egress.mode).to_lowercase(),
     }))
 }
@@ -322,8 +355,32 @@ async fn script() -> impl IntoResponse {
     )
 }
 
-fn render_index(config: &Config, notice: Option<&str>) -> String {
-    let theme = &config.ui.theme;
+fn render_badges(state: &AppState) -> Markup {
+    let (egress_class, egress_label) = match state.config.egress.mode {
+        EgressMode::Direct => ("badge badge-warn", "egress: direct (IP visible)"),
+        EgressMode::Tor => ("badge badge-ok", "egress: tor"),
+        EgressMode::Proxy => ("badge", "egress: proxy"),
+    };
+    let cache_off = state.config.privacy.no_cache_mode || state.config.cache.max_bytes == 0;
+    let open = state.breakers.open_engines();
+
+    html! {
+        div class="badges" {
+            span class=(egress_class) { (egress_label) }
+            @if cache_off {
+                span class="badge badge-ok" { "cache: off" }
+            } @else {
+                span class="badge" { "cache: memory" }
+            }
+            @for (engine, secs) in open {
+                span class="badge badge-warn" { "circuit open: " (engine) " (" (secs) "s)" }
+            }
+        }
+    }
+}
+
+fn render_index(state: &AppState, notice: Option<&str>) -> String {
+    let theme = &state.config.ui.theme;
     html! {
         (DOCTYPE)
         html lang="en" data-theme=(theme) {
@@ -338,6 +395,7 @@ fn render_index(config: &Config, notice: Option<&str>) -> String {
                 header class="site" {
                     h1 { "Lethe" }
                     p class="tagline" { "Private metasearch. No logs, no cookies, no third-party assets." }
+                    (render_badges(state))
                 }
                 main {
                     form id="search-form" action="/search" method="get" {
@@ -360,7 +418,8 @@ fn render_index(config: &Config, notice: Option<&str>) -> String {
     .into_string()
 }
 
-fn render_results(config: &Config, query: &str, outcome: &SearchOutcome) -> String {
+fn render_results(state: &AppState, query: &str, outcome: &SearchOutcome) -> String {
+    let config = &state.config;
     html! {
         (DOCTYPE)
         html lang="en" data-theme=(config.ui.theme) {
@@ -375,6 +434,7 @@ fn render_results(config: &Config, query: &str, outcome: &SearchOutcome) -> Stri
                 header class="site" {
                     h1 { a href="/" { "Lethe" } }
                     p class="tagline" { "Private metasearch" }
+                    (render_badges(state))
                 }
                 main {
                     form id="search-form" action="/search" method="get" {
@@ -386,7 +446,7 @@ fn render_results(config: &Config, query: &str, outcome: &SearchOutcome) -> Stri
                         @if outcome.cached { " (cached)" }
                     }
                     div id="results" {
-                        (render_hit_list(&outcome.hits))
+                        (render_hit_list(config, &outcome.hits))
                     }
                     (render_stats(config, &outcome.stats))
                 }
@@ -400,13 +460,18 @@ fn render_results(config: &Config, query: &str, outcome: &SearchOutcome) -> Stri
     .into_string()
 }
 
-fn render_hit_list(hits: &[FusedHit]) -> Markup {
+fn render_hit_list(config: &Config, hits: &[FusedHit]) -> Markup {
     html! {
         ol class="results-list" {
             @for hit in hits {
+                @let shown_url = if config.privacy.strip_trackers {
+                    &hit.display_url
+                } else {
+                    &hit.url
+                };
                 li class="result" {
-                    a class="title" href=(lethe_privacy::safe_href(&hit.url)) rel="noreferrer noopener" target="_blank" { (hit.title) }
-                    cite { (hit.display_url) }
+                    a class="title" href=(lethe_privacy::safe_href(shown_url)) rel="noreferrer noopener" target="_blank" { (hit.title) }
+                    cite { (shown_url) }
                     p class="snippet" { (hit.snippet) }
                     @if !hit.sources.is_empty() {
                         div class="sources" {

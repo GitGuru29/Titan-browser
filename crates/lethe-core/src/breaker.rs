@@ -71,14 +71,25 @@ impl BreakerRegistry {
     }
 
     pub fn open_count(&self) -> usize {
+        self.open_engines().len()
+    }
+
+    /// Return `(engine_id, remaining_cooldown_secs)` for every currently open circuit.
+    pub fn open_engines(&self) -> Vec<(String, u64)> {
         let now = Instant::now();
         let Ok(guard) = self.inner.lock() else {
-            return 0;
+            return Vec::new();
         };
-        guard
-            .values()
-            .filter(|b| b.open_until.is_some_and(|until| until > now))
-            .count()
+        let mut out: Vec<(String, u64)> = guard
+            .iter()
+            .filter_map(|(name, b)| {
+                b.open_until
+                    .filter(|&until| until > now)
+                    .map(|until| (name.clone(), until.saturating_duration_since(now).as_secs().max(1)))
+            })
+            .collect();
+        out.sort_by(|a, b| a.0.cmp(&b.0));
+        out
     }
 }
 

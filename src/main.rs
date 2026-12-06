@@ -39,6 +39,20 @@ async fn run(config: Config) -> Result<(), Box<dyn std::error::Error>> {
         EgressMode::Tor | EgressMode::Proxy => Some(format!("socks5h://{}", config.egress.socks)),
     };
 
+    if matches!(config.egress.mode, EgressMode::Tor) {
+        lethe_http::probe_socks5(
+            &config.egress.socks,
+            Duration::from_millis(config.http.connect_timeout_ms),
+        )
+        .await
+        .map_err(|e| {
+            format!(
+                "tor egress is configured but SOCKS5 proxy at {} failed probe (refusing direct fallback): {e}",
+                config.egress.socks
+            )
+        })?;
+    }
+
     if matches!(config.egress.mode, EgressMode::Tor | EgressMode::Proxy) {
         tracing::warn!(
             proxy = proxy.as_deref().unwrap_or(""),
