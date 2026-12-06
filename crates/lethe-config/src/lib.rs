@@ -111,6 +111,8 @@ pub struct SearchConfig {
     pub breaker_threshold: u32,
     /// How long an open circuit stays open, in seconds.
     pub breaker_cooldown_secs: u64,
+    /// Per-engine request budget per minute. `0` disables rate limiting.
+    pub rate_limit_per_min: u32,
 }
 
 impl Default for SearchConfig {
@@ -124,6 +126,7 @@ impl Default for SearchConfig {
             safe_search: SafeSearch::Moderate,
             breaker_threshold: 3,
             breaker_cooldown_secs: 60,
+            rate_limit_per_min: 0,
         }
     }
 }

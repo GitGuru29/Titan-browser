@@ -11,6 +11,7 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use crate::breaker::BreakerRegistry;
+use crate::rate::RateLimiter;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SafeSearch {
@@ -134,6 +135,8 @@ pub struct SearchCtx {
     pub limit: Arc<Semaphore>,
     /// Shared per-engine circuit breakers.
     pub breakers: Arc<BreakerRegistry>,
+    /// Shared per-engine token-bucket rate limiter.
+    pub rate: Arc<RateLimiter>,
 }
 
 #[async_trait]

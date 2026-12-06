@@ -25,7 +25,7 @@ runs and streams):
 | `lethe-privacy` | tracker-param stripping, dedup canonicalization, safe hrefs |
 | `lethe-cache` | byte-budgeted in-memory LRU with TTL |
 | `lethe-http` | shared `reqwest`/rustls client, no cookies, hard body cap, proxy egress |
-| `lethe-core` | domain types, `Engine` trait, orchestrator (deadline + cancellation, global concurrency limit), circuit breakers, RRF fusion |
+| `lethe-core` | domain types, `Engine` trait, orchestrator (deadline + cancellation, global concurrency limit), circuit breakers, per-engine rate limiting, RRF fusion |
 | `lethe-engines` | offline `mock`, best-effort DuckDuckGo HTML, and SearXNG federation adapters |
 | `lethe-web` | axum server, server-rendered UI, SSE streaming API, security headers |
 | `lethe` (bin) | wires config → client → engines → cache → axum |
@@ -100,8 +100,30 @@ See [`config/lethe.example.toml`](config/lethe.example.toml) for all options.
 
 ```bash
 cargo build
-cargo test --workspace
+cargo test --workspace     # unit + HTTP integration tests (offline)
+cargo clippy --workspace --all-targets
+cargo bench -p lethe-core  # RRF fusion benchmark
+./scripts/smoke.sh         # boot on a temp port, hit endpoints, print RSS
 ```
+
+The integration test suite in `crates/lethe-web/tests/api.rs` drives the real axum
+router with `tower::ServiceExt` and the mock engine, so it needs no network.
+
+## Deployment
+
+`deploy/lethe.service` is a hardened systemd unit (`DynamicUser`, `ProtectSystem=strict`,
+`MemoryMax=256M`, address-family restriction). Build and install:
+
+```bash
+cargo build --release
+sudo install -m755 target/release/lethe /usr/local/bin/lethe
+sudo install -Dm644 config/lethe.example.toml /etc/lethe/lethe.toml
+sudo cp deploy/lethe.service /etc/systemd/system/
+sudo systemctl enable --now lethe
+```
+
+It binds to `127.0.0.1` by default. For remote access put an authenticating reverse
+proxy in front rather than exposing the port.
 
 ## Privacy notes
 
@@ -123,7 +145,7 @@ as swappable. Respect upstream rate limits and terms.
 
 ## Roadmap
 
-M0/M1 plus circuit breakers, a global concurrency limit, and SearXNG federation are
-done. Next per the design doc: per-engine token-bucket rate limiting, more JSON API
-adapters, a benchmark/memory harness, and the opt-in media proxy. See §16 of the
-architecture document.
+M0/M1 plus circuit breakers, a global concurrency limit, per-engine rate limiting, an
+integration test suite, a fusion benchmark, a smoke script and a hardened systemd unit
+are done. Next per the design doc: more JSON API adapters, a memory/RSS regression
+harness, and the opt-in media proxy. See §16 of the architecture document.

@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use lethe_cache::Cache;
 use lethe_config::{Config, EgressMode};
-use lethe_core::BreakerRegistry;
+use lethe_core::{BreakerRegistry, RateLimiter};
 use lethe_engines::build_engines;
 use lethe_http::HttpClient;
 use lethe_web::{router, AppState};
@@ -70,6 +70,7 @@ async fn run(config: Config) -> Result<(), Box<dyn std::error::Error>> {
         Duration::from_secs(config.search.breaker_cooldown_secs),
     ));
     let limit = Arc::new(Semaphore::new(config.egress.max_concurrent_requests.max(1)));
+    let rate = Arc::new(RateLimiter::new(config.search.rate_limit_per_min));
 
     let state = AppState::new(
         Arc::new(config.clone()),
@@ -78,6 +79,7 @@ async fn run(config: Config) -> Result<(), Box<dyn std::error::Error>> {
         cache,
         breakers,
         limit,
+        rate,
     );
     let app = router(state);
 

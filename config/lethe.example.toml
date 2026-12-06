@@ -27,6 +27,8 @@ max_query_len = 512
 # After this many consecutive failures an engine is skipped for a cooldown.
 breaker_threshold = 3
 breaker_cooldown_secs = 60
+# Per-engine request budget per minute (0 disables rate limiting).
+rate_limit_per_min = 0
 
 [cache]
 # In-memory only, byte-budgeted. 0 disables the cache (maximum privacy:

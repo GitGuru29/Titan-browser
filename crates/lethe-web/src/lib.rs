@@ -16,8 +16,8 @@ use futures::Stream;
 use lethe_cache::Cache;
 use lethe_config::{Config, SafeSearch as ConfigSafeSearch};
 use lethe_core::{
-    execute, BreakerRegistry, Engine, EngineStat, FusedHit, Query as CoreQuery, SafeSearch,
-    SearchCtx, SearchEvent, SearchOutcome,
+    execute, BreakerRegistry, Engine, EngineStat, FusedHit, Query as CoreQuery, RateLimiter,
+    SafeSearch, SearchCtx, SearchEvent, SearchOutcome,
 };
 use lethe_http::HttpClient;
 use maud::{html, Markup, DOCTYPE};
@@ -33,6 +33,7 @@ pub struct AppState {
     pub cache: Arc<Cache>,
     pub breakers: Arc<BreakerRegistry>,
     pub limit: Arc<Semaphore>,
+    pub rate: Arc<RateLimiter>,
 }
 
 impl AppState {
@@ -43,6 +44,7 @@ impl AppState {
         cache: Arc<Cache>,
         breakers: Arc<BreakerRegistry>,
         limit: Arc<Semaphore>,
+        rate: Arc<RateLimiter>,
     ) -> Self {
         Self {
             config,
@@ -51,6 +53,7 @@ impl AppState {
             cache,
             breakers,
             limit,
+            rate,
         }
     }
 }
@@ -159,6 +162,7 @@ fn make_ctx(state: &AppState) -> SearchCtx {
         cancel: CancellationToken::new(),
         limit: state.limit.clone(),
         breakers: state.breakers.clone(),
+        rate: state.rate.clone(),
     }
 }
 

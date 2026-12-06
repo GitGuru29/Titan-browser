@@ -102,6 +102,24 @@ pub async fn execute(
             continue;
         }
 
+        // Respect the per-engine rate budget.
+        if !ctx.rate.allow(&id) {
+            stats.push(EngineStat {
+                engine: id.clone(),
+                ok: false,
+                hits: 0,
+                elapsed_ms: 0,
+                error: Some("rate limited — skipped".into()),
+            });
+            let _ = tx
+                .send(SearchEvent::EngineError {
+                    engine: id,
+                    message: "rate limited — skipped".into(),
+                })
+                .await;
+            continue;
+        }
+
         let engine = engine.clone();
         let ctx = ctx.clone();
         let query = query.clone();

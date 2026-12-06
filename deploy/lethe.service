@@ -1,0 +1,32 @@
+[Unit]
+Description=Lethe private metasearch
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Build the binary and install it here, or adjust ExecStart.
+ExecStart=/usr/local/bin/lethe /etc/lethe/lethe.toml
+Restart=on-failure
+RestartSec=2
+
+# Hardening
+DynamicUser=yes
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryMax=256M
+
+# Binds to 127.0.0.1 by default. For remote access, put an authenticating
+# reverse proxy in front instead of binding to 0.0.0.0.
+
+[Install]
+WantedBy=multi-user.target

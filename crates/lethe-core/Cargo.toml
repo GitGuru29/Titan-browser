@@ -12,3 +12,10 @@ tokio-util.workspace = true
 async-trait.workspace = true
 serde.workspace = true
 thiserror.workspace = true
+
+[dev-dependencies]
+criterion = "0.5"
+
+[[bench]]
+name = "fusion"
+harness = false
