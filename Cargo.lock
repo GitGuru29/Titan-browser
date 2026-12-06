@@ -949,6 +949,8 @@ dependencies = [
  "lethe-engines",
  "lethe-http",
  "lethe-web",
+ "reqwest",
+ "serde_json",
  "tokio",
  "tracing",
  "tracing-subscriber",

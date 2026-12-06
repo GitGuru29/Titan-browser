@@ -104,6 +104,7 @@ cargo test --workspace     # unit + HTTP integration tests (offline)
 cargo clippy --workspace --all-targets
 cargo bench -p lethe-core  # RRF fusion benchmark
 ./scripts/smoke.sh         # boot on a temp port, hit endpoints, print RSS
+./scripts/rss-bench.sh     # release-mode RSS & 10-concurrency load harness
 ```
 
 The integration test suite in `crates/lethe-web/tests/api.rs` drives the real axum
@@ -147,5 +148,6 @@ as swappable. Respect upstream rate limits and terms.
 
 M0/M1 plus circuit breakers, a global concurrency limit, per-engine rate limiting, an
 integration test suite, Wikipedia/Marginalia/Brave/Mojeek JSON adapters, a fusion benchmark,
-a smoke script and a hardened systemd unit are done. Next per the design doc: a memory/RSS
-regression harness and the opt-in media proxy. See §16 of the architecture document.
+a memory/RSS load regression harness, a smoke script and a hardened systemd unit are done.
+Next per the design doc: privacy regression tests, circuit-breaker status UI, and the
+opt-in media proxy. See §16 of the architecture document.
