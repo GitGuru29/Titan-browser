@@ -12,7 +12,7 @@ use lethe_core::{
     BreakerRegistry, Engine, EngineError, Query, RateLimiter, SafeSearch, SearchCtx,
 };
 use lethe_engines::{
-    BraveEngine, MarginaliaEngine, MojeekEngine, SearxngEngine, WikipediaEngine,
+    BraveEngine, KagiEngine, MarginaliaEngine, MojeekEngine, SearxngEngine, WikipediaEngine,
 };
 use lethe_http::HttpClient;
 use serde_json::{json, Value};
@@ -121,6 +121,30 @@ async fn spawn_mock_server() -> String {
             }),
         )
         .route(
+            "/kagi/api/v0/search",
+            get(|headers: HeaderMap, AxumQuery(params): AxumQuery<HashMap<String, String>>| async move {
+                assert_eq!(
+                    headers.get("Authorization").and_then(|v| v.to_str().ok()),
+                    Some("Bot test-kagi-key")
+                );
+                assert_eq!(params.get("q").map(String::as_str), Some("rust async"));
+                Json(json!({
+                    "data": [
+                        {
+                            "t": 0,
+                            "url": "https://kagi.example/rust",
+                            "title": "Kagi Rust Hit",
+                            "snippet": "Clean result"
+                        },
+                        {
+                            "t": 1,
+                            "list": ["rust tokio"]
+                        }
+                    ]
+                }))
+            }),
+        )
+        .route(
             "/blocked/res/v1/web/search",
             get(|| async { (StatusCode::TOO_MANY_REQUESTS, Json(Value::Null)) }),
         );
@@ -198,6 +222,16 @@ async fn adapters_send_expected_requests_and_parse_hits() {
     );
     let searx_hits = searx.search(&ctx, &q).await.unwrap();
     assert_eq!(searx_hits[0].url, "https://searx.example/rust");
+
+    let kagi = KagiEngine::new(
+        "kagi".into(),
+        Some(format!("{base}/kagi")),
+        "test-kagi-key".into(),
+        1.3,
+    );
+    let kagi_hits = kagi.search(&ctx, &q).await.unwrap();
+    assert_eq!(kagi_hits.len(), 1);
+    assert_eq!(kagi_hits[0].url, "https://kagi.example/rust");
 
     let blocked = BraveEngine::new(
         "brave".into(),

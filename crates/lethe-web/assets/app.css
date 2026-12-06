@@ -237,6 +237,35 @@ form#search-form button:hover {
     padding-left: 1.1rem;
 }
 
+.pagination {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    margin-top: 1.5rem;
+}
+
+.page-link {
+    padding: 0.35rem 0.85rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--card);
+    color: var(--accent);
+    font: inherit;
+    font-size: 0.9rem;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.page-link:hover {
+    border-color: var(--accent);
+}
+
+.page-current {
+    color: var(--muted);
+    font-size: 0.9rem;
+}
+
 footer {
     padding: 1rem;
     text-align: center;

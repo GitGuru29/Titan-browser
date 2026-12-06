@@ -3,8 +3,8 @@
 mod adapters;
 
 pub use adapters::{
-    BraveEngine, DuckDuckGoEngine, MarginaliaEngine, MockEngine, MojeekEngine, SearxngEngine,
-    WikipediaEngine,
+    BraveEngine, DuckDuckGoEngine, KagiEngine, MarginaliaEngine, MockEngine, MojeekEngine,
+    SearxngEngine, WikipediaEngine,
 };
 
 use std::sync::Arc;
@@ -64,6 +64,18 @@ pub fn build_engines(cfg: &Config) -> Vec<Arc<dyn Engine>> {
                     require_key_or_warn(name, ec.api_key_env.as_deref(), "LETHE_MOJEEK_KEY")
                 {
                     out.push(Arc::new(MojeekEngine::new(
+                        name.clone(),
+                        ec.base_url.clone(),
+                        api_key,
+                        ec.weight,
+                    )));
+                }
+            }
+            "json" if name == "kagi" => {
+                if let Some(api_key) =
+                    require_key_or_warn(name, ec.api_key_env.as_deref(), "LETHE_KAGI_KEY")
+                {
+                    out.push(Arc::new(KagiEngine::new(
                         name.clone(),
                         ec.base_url.clone(),
                         api_key,
@@ -146,6 +158,15 @@ mod tests {
                 enabled: true,
                 kind: "json".into(),
                 api_key_env: Some("LETHE_TEST_NONEXISTENT_MOJEEK_KEY".into()),
+                ..Default::default()
+            },
+        );
+        engines.insert(
+            "kagi".into(),
+            EngineConfig {
+                enabled: true,
+                kind: "json".into(),
+                api_key_env: Some("LETHE_TEST_NONEXISTENT_KAGI_KEY".into()),
                 ..Default::default()
             },
         );

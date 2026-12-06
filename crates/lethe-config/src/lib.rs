@@ -230,6 +230,7 @@ impl Default for PrivacyConfig {
 pub struct UiConfig {
     pub show_engine_timings: bool,
     pub load_remote_media: bool,
+    pub media_proxy_allowlist: Vec<String>,
     pub theme: String,
 }
 
@@ -238,6 +239,7 @@ impl Default for UiConfig {
         Self {
             show_engine_timings: true,
             load_remote_media: false,
+            media_proxy_allowlist: Vec::new(),
             theme: "auto".into(),
         }
     }

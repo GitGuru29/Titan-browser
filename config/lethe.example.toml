@@ -74,6 +74,8 @@ no_cache_mode = false
 show_engine_timings = true
 # Do not auto-load remote thumbnails/favicons (would leak the user's IP).
 load_remote_media = false
+# Optional host allowlist when load_remote_media = true (empty = any public host).
+# media_proxy_allowlist = ["upload.wikimedia.org"]
 # Theme: "auto" | "light" | "dark"
 theme = "auto"
 

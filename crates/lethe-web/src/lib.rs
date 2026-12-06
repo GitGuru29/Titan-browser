@@ -1,5 +1,7 @@
 //! Axum web layer: server-rendered UI, SSE streaming API and health endpoint.
 
+mod media;
+
 use std::convert::Infallible;
 use std::sync::Arc;
 use std::time::Duration;
@@ -63,6 +65,7 @@ pub fn router(state: AppState) -> Router {
         .route("/", get(index))
         .route("/search", get(search_ssr))
         .route("/api/search/stream", get(search_sse))
+        .route("/proxy/media", get(media::proxy_media))
         .route("/healthz", get(health))
         .route("/static/app.css", get(stylesheet))
         .route("/static/app.js", get(script))
@@ -140,7 +143,8 @@ fn build_query(state: &AppState, params: &SearchParams) -> Option<CoreQuery> {
         ConfigSafeSearch::Strict => SafeSearch::Strict,
     };
 
-    Some(CoreQuery::new(raw, ids, params.page.unwrap_or(0), safe))
+    let page = params.page.unwrap_or(1).max(1);
+    Some(CoreQuery::new(raw, ids, page, safe))
 }
 
 fn select_engines(state: &AppState, query: &CoreQuery) -> Vec<Arc<dyn Engine>> {
@@ -191,12 +195,13 @@ async fn search_ssr(
         return Html(render_index(&state, Some("Enter a query to search.")));
     };
     let raw = query.raw.clone();
+    let page = query.page;
     let key = cache_key(&state, &query);
     if !state.config.privacy.no_cache_mode {
         if let Some(json) = state.cache.get(&key) {
             if let Ok(mut outcome) = serde_json::from_str::<SearchOutcome>(&json) {
                 outcome.cached = true;
-                return Html(render_results(&state, &raw, &outcome));
+                return Html(render_results(&state, &raw, page, &outcome));
             }
         }
     }
@@ -220,7 +225,7 @@ async fn search_ssr(
         }
     }
 
-    Html(render_results(&state, &raw, &outcome))
+    Html(render_results(&state, &raw, page, &outcome))
 }
 
 async fn search_sse(
@@ -407,6 +412,7 @@ fn render_index(state: &AppState, notice: Option<&str>) -> String {
                     }
                     p id="status" class="status" {}
                     div id="results" {}
+                    nav id="pagination" class="pagination" aria-label="Pagination" {}
                 }
                 footer {
                     p { "Runs locally · " a href="https://github.com/GitGuru29/Titan-browser" rel="noreferrer noopener" target="_blank" { "source" } }
@@ -418,7 +424,28 @@ fn render_index(state: &AppState, notice: Option<&str>) -> String {
     .into_string()
 }
 
-fn render_results(state: &AppState, query: &str, outcome: &SearchOutcome) -> String {
+fn page_href(query: &str, page: u32) -> String {
+    let mut ser = url::form_urlencoded::Serializer::new(String::new());
+    ser.append_pair("q", query);
+    ser.append_pair("page", &page.to_string());
+    format!("/search?{}", ser.finish())
+}
+
+fn render_pagination(query: &str, page: u32, has_hits: bool) -> Markup {
+    html! {
+        nav id="pagination" class="pagination" aria-label="Pagination" {
+            @if page > 1 {
+                a class="page-link" href=(page_href(query, page - 1)) { "Previous" }
+            }
+            span class="page-current" { "Page " (page) }
+            @if has_hits {
+                a class="page-link" href=(page_href(query, page + 1)) { "Next" }
+            }
+        }
+    }
+}
+
+fn render_results(state: &AppState, query: &str, page: u32, outcome: &SearchOutcome) -> String {
     let config = &state.config;
     html! {
         (DOCTYPE)
@@ -448,6 +475,7 @@ fn render_results(state: &AppState, query: &str, outcome: &SearchOutcome) -> Str
                     div id="results" {
                         (render_hit_list(config, &outcome.hits))
                     }
+                    (render_pagination(query, page, !outcome.hits.is_empty()))
                     (render_stats(config, &outcome.stats))
                 }
                 footer {

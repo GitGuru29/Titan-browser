@@ -26,7 +26,7 @@ runs and streams):
 | `lethe-cache` | byte-budgeted in-memory LRU with TTL |
 | `lethe-http` | shared `reqwest`/rustls client, no cookies, hard body cap, proxy egress |
 | `lethe-core` | domain types, `Engine` trait, orchestrator (deadline + cancellation, global concurrency limit), circuit breakers, per-engine rate limiting, RRF fusion |
-| `lethe-engines` | offline `mock`, DuckDuckGo HTML, SearXNG federation, Wikipedia, Marginalia, Brave, and Mojeek JSON adapters |
+| `lethe-engines` | offline `mock`, DuckDuckGo HTML, SearXNG federation, Wikipedia, Marginalia, Brave, Mojeek, and Kagi JSON adapters |
 | `lethe-web` | axum server, server-rendered UI, SSE streaming API, security headers |
 | `lethe` (bin) | wires config → client → engines → cache → axum |
 
@@ -93,6 +93,7 @@ See [`config/lethe.example.toml`](config/lethe.example.toml) for all options.
 | `GET /` | Search page (works without JS) |
 | `GET /search?q=…` | Server-rendered results (no-JS fallback) |
 | `GET /api/search/stream?q=…` | SSE: `start`, `partial`, `engine_error`, `final`, `done` |
+| `GET /proxy/media?url=…` | Opt-in, SSRF-guarded image proxy (`ui.load_remote_media`) |
 | `GET /healthz` | Status, enabled engines, cache usage, egress mode |
 | `GET /static/app.{css,js}` | Embedded assets, served locally |
 
@@ -146,9 +147,10 @@ as swappable. Respect upstream rate limits and terms.
 
 ## Roadmap
 
-M0/M1 plus circuit breakers, a global concurrency limit, per-engine rate limiting, an
-integration test suite, Wikipedia/Marginalia/Brave/Mojeek JSON adapters, a fusion benchmark,
-a memory/RSS load regression harness, Tor SOCKS5 startup probing, UI egress/circuit badges,
-privacy & resilience regression tests, a smoke script and a hardened systemd unit are done.
-Next per the design doc: pagination UI, Kagi adapter, config hot-reload, and the opt-in
-SSRF-guarded media proxy. See §16 of the architecture document.
+M0–M6 core roadmap items are implemented: RRF orchestration, circuit breakers, global
+concurrency limit, per-engine rate limiting, Wikipedia/Marginalia/Brave/Mojeek/Kagi JSON
+adapters, SSR + SSE pagination UI, Tor SOCKS5 startup probing, UI egress/circuit badges,
+opt-in SSRF-guarded media proxy, fusion benchmark, memory/RSS regression harness, privacy &
+resilience regression suites, smoke script, and hardened systemd unit. Optional future work:
+`SIGHUP` config hot-reload, news/image verticals, and `cargo-fuzz` targets. See §16 of the
+architecture document.

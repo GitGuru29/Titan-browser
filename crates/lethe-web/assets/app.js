@@ -7,9 +7,12 @@
     const input = document.getElementById("q");
     const results = document.getElementById("results");
     const statusEl = document.getElementById("status");
+    const paginationEl = document.getElementById("pagination");
     if (!form || !input || !results) return;
 
     let source = null;
+    let currentQuery = input.value.trim();
+    let currentPage = 1;
 
     function el(tag, className, text) {
         const node = document.createElement(tag);
@@ -66,6 +69,25 @@
             outcome.elapsed_ms +
             " ms" +
             suffix;
+        renderPagination((outcome.hits || []).length > 0);
+    }
+
+    function renderPagination(hasHits) {
+        if (!paginationEl) return;
+        paginationEl.replaceChildren();
+        if (currentPage > 1) {
+            const prev = el("button", "page-link", "Previous");
+            prev.type = "button";
+            prev.addEventListener("click", () => start(currentQuery, currentPage - 1));
+            paginationEl.append(prev);
+        }
+        paginationEl.append(el("span", "page-current", "Page " + currentPage));
+        if (hasHits) {
+            const next = el("button", "page-link", "Next");
+            next.type = "button";
+            next.addEventListener("click", () => start(currentQuery, currentPage + 1));
+            paginationEl.append(next);
+        }
     }
 
     function renderPartial(engine, hits, elapsed) {
@@ -81,13 +103,19 @@
         results.append(section);
     }
 
-    function start(query) {
+    function start(query, page) {
         if (source) source.close();
+        currentQuery = query;
+        currentPage = Math.max(1, page || 1);
         results.replaceChildren();
+        if (paginationEl) paginationEl.replaceChildren();
         statusEl.textContent = "Searching…";
 
         source = new EventSource(
-            "/api/search/stream?q=" + encodeURIComponent(query)
+            "/api/search/stream?q=" +
+                encodeURIComponent(query) +
+                "&page=" +
+                encodeURIComponent(currentPage)
         );
 
         source.addEventListener("start", (evt) => {
@@ -139,6 +167,6 @@
         const query = input.value.trim();
         if (!query) return;
         evt.preventDefault();
-        start(query);
+        start(query, 1);
     });
 })();

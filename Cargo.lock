@@ -1034,6 +1034,7 @@ dependencies = [
  "lethe-http",
  "lethe-privacy",
  "maud",
+ "reqwest",
  "serde",
  "serde_json",
  "tokio",
@@ -1041,6 +1042,7 @@ dependencies = [
  "tower",
  "tracing",
  "tracing-subscriber",
+ "url",
 ]
 
 [[package]]

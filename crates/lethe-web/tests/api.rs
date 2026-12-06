@@ -108,3 +108,87 @@ async fn empty_query_renders_notice() {
     let text = body_text(response).await;
     assert!(text.contains("Enter a query to search."));
 }
+
+#[tokio::test]
+async fn ssr_pagination_renders_previous_and_next_links() {
+    let page1 = app()
+        .oneshot(
+            Request::builder()
+                .uri("/search?q=rust+lang")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(page1.status(), StatusCode::OK);
+    let html1 = body_text(page1).await;
+    assert!(html1.contains("Page 1"));
+    assert!(!html1.contains(">Previous<"));
+    assert!(html1.contains("/search?q=rust+lang&amp;page=2"));
+
+    let page2 = app()
+        .oneshot(
+            Request::builder()
+                .uri("/search?q=rust+lang&page=2")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(page2.status(), StatusCode::OK);
+    let html2 = body_text(page2).await;
+    assert!(html2.contains("Page 2"));
+    assert!(html2.contains("/search?q=rust+lang&amp;page=1"));
+    assert!(html2.contains(">Previous<"));
+}
+
+#[tokio::test]
+async fn media_proxy_is_disabled_by_default_and_blocks_ssrf_when_enabled() {
+    let disabled = app()
+        .oneshot(
+            Request::builder()
+                .uri("/proxy/media?url=https://example.com/a.png")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(disabled.status(), StatusCode::FORBIDDEN);
+
+    let mut cfg = Config::default();
+    cfg.ui.load_remote_media = true;
+    let http = Arc::new(HttpClient::new(Duration::from_secs(2), 1 << 20, None).unwrap());
+    let engines: Vec<Arc<dyn Engine>> = vec![Arc::new(MockEngine::new("mock".to_string(), 1.0))];
+    let enabled_app = router(AppState::new(
+        Arc::new(cfg),
+        Arc::new(engines),
+        http,
+        Arc::new(Cache::new(1 << 20, Duration::from_secs(60))),
+        Arc::new(BreakerRegistry::new(3, Duration::from_secs(60))),
+        Arc::new(Semaphore::new(8)),
+        Arc::new(RateLimiter::new(0)),
+    ));
+
+    for target in [
+        "http://127.0.0.1:8080/a.png",
+        "http://169.254.169.254/latest/meta-data/",
+        "http://localhost/secret.png",
+        "http://[::1]/a.png",
+    ] {
+        let resp = enabled_app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/proxy/media?url={target}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            resp.status(),
+            StatusCode::FORBIDDEN,
+            "expected SSRF block for {target}"
+        );
+    }
+}
