@@ -1,0 +1,11 @@
+//! Lethe core: types, engine trait, orchestration and ranking.
+
+pub mod orchestrator;
+pub mod rank;
+pub mod types;
+
+pub use orchestrator::{execute, EngineStat, SearchEvent, SearchOutcome};
+pub use types::{
+    normalize_text, Capabilities, Engine, EngineError, FusedHit, Query, RawHit, SafeSearch,
+    SearchCtx, SourceRank,
+};

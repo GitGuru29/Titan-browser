@@ -7,32 +7,113 @@ tracking, fuses the results, and streams them to a small local web UI.
 - **Private by default** — no query logs, no cookies, no third-party assets, no
   client-side tracking, optional Tor egress.
 - **Fast** — parallel fan-out, per-engine timeouts, and progressive streaming to the
-  browser (first results usually well under a second).
-- **Low RAM** — stateless design (no inverted index on disk); target < 25 MB idle and
-  < 100 MB under load.
+  browser over Server-Sent Events.
+- **Low RAM** — stateless design (no inverted index on disk), bounded fan-out and
+  result caps, streaming parsers, byte-budgeted in-memory cache.
 - **One binary + one TOML** — easy to deploy under systemd on localhost.
 
 > Codename only. Rename the crates/binary once the feature set settles.
 
 ## Status
 
-Design phase. Start with the architecture document:
+**M0 + M1 implemented and verified** (workspace compiles, 13 unit tests pass, server
+runs and streams):
 
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — goals, privacy/threat model,
-  request lifecycle, engine adapters, fusion/ranking, memory & performance budgets,
-  crate layout, API, config, roadmap.
-- [`config/lethe.example.toml`](config/lethe.example.toml) — annotated example config.
+| Crate | What it does |
+|---|---|
+| `lethe-config` | TOML config + defaults + validation |
+| `lethe-privacy` | tracker-param stripping, dedup canonicalization, safe hrefs |
+| `lethe-cache` | byte-budgeted in-memory LRU with TTL |
+| `lethe-http` | shared `reqwest`/rustls client, no cookies, hard body cap, proxy egress |
+| `lethe-core` | domain types, `Engine` trait, orchestrator (deadline + cancellation), RRF fusion |
+| `lethe-engines` | offline `mock` engine + best-effort DuckDuckGo HTML adapter |
+| `lethe-web` | axum server, server-rendered UI, SSE streaming API, security headers |
+| `lethe` (bin) | wires config → client → engines → cache → axum |
 
-## Why a metasearch engine and not a crawler
+Full design: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
-A crawler needs a multi-terabyte index and gigabytes of RAM. A metasearch engine is a
-**stateless aggregation proxy**: the "index" lives at the upstream engines, so our RAM
-budget is set by concurrency and caches, not by corpus size. That is what makes the
-low-RAM goal achievable without exotic tricks.
+## Quick start
+
+```bash
+cargo run
+# open http://127.0.0.1:8080
+```
+
+With no `config/lethe.toml`, Lethe starts with a deterministic **offline mock engine**
+so the UI, fusion and streaming can be exercised without network access or API keys.
+
+To configure real engines:
+
+```bash
+cp config/lethe.example.toml config/lethe.toml
+cargo run -- config/lethe.toml
+```
+
+## Configuration highlights
+
+```toml
+[server]
+bind = "127.0.0.1:8080"
+worker_threads = 4
+
+[search]
+deadline_ms = 4000
+per_engine_timeout_ms = 2500
+max_hits_per_engine = 20
+
+[egress]
+mode = "direct"          # "direct" | "tor" | "proxy"
+socks = "127.0.0.1:9050"
+
+[cache]
+max_bytes = 33554432     # 0 disables the cache
+ttl_secs = 600
+
+[engines.duckduckgo_html]
+enabled = true
+kind = "html"
+weight = 0.8
+```
+
+See [`config/lethe.example.toml`](config/lethe.example.toml) for all options.
+
+## Endpoints
+
+| Route | Purpose |
+|---|---|
+| `GET /` | Search page (works without JS) |
+| `GET /search?q=…` | Server-rendered results (no-JS fallback) |
+| `GET /api/search/stream?q=…` | SSE: `start`, `partial`, `engine_error`, `final`, `done` |
+| `GET /healthz` | Status, enabled engines, cache usage, egress mode |
+| `GET /static/app.{css,js}` | Embedded assets, served locally |
+
+## Tests
+
+```bash
+cargo build
+cargo test --workspace
+```
+
+## Privacy notes
+
+- Queries are never persisted; the cache key is a BLAKE3 hash and holds only fused
+  results in memory.
+- The outbound client has no cookie store and a hard response-size cap.
+- Result URLs are displayed with tracking parameters removed; links use
+  `rel="noreferrer noopener"`.
+- The UI sends a strict CSP, `Referrer-Policy: no-referrer`, and loads no external
+  assets.
+- `egress.mode = "tor"` routes upstream traffic through a local SOCKS endpoint (no
+  silent fallback to direct).
 
 ## Legal / etiquette note
 
 Many large engines' terms forbid automated querying. Lethe is designed around engines
 and APIs that permit it (and/or your own Tor-mediated access), and treats each adapter
-as swappable. Respect upstream rate limits and terms; this project does not aim to
-help anyone evade them at scale.
+as swappable. Respect upstream rate limits and terms.
+
+## Roadmap
+
+M0/M1 are done. Next per the design doc: more adapters (JSON APIs + SearXNG federation),
+circuit breakers and per-engine rate limiting, a benchmark/memory harness, and the
+opt-in media proxy. See §16 of the architecture document.

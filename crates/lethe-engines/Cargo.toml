@@ -1,0 +1,13 @@
+[package]
+name = "lethe-engines"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+lethe-config = { path = "../lethe-config" }
+lethe-core = { path = "../lethe-core" }
+lethe-http = { path = "../lethe-http" }
+async-trait.workspace = true
+serde.workspace = true
+url.workspace = true
