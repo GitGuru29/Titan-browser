@@ -943,6 +943,7 @@ name = "lethe"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "lethe-adblock",
  "lethe-cache",
  "lethe-config",
  "lethe-core",
@@ -954,6 +955,14 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "lethe-adblock"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+ "url",
 ]
 
 [[package]]
@@ -975,6 +984,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "criterion",
+ "lethe-adblock",
  "lethe-http",
  "lethe-privacy",
  "serde",
@@ -1027,6 +1037,7 @@ dependencies = [
  "blake3",
  "futures",
  "http-body-util",
+ "lethe-adblock",
  "lethe-cache",
  "lethe-config",
  "lethe-core",

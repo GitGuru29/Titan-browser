@@ -63,12 +63,17 @@
         }
         results.append(list);
         const suffix = outcome.cached ? " (cached)" : "";
+        const blocked =
+            outcome.ads_blocked && outcome.ads_blocked > 0
+                ? " · " + outcome.ads_blocked + " ads blocked"
+                : "";
         statusEl.textContent =
             (outcome.hits ? outcome.hits.length : 0) +
             " results in " +
             outcome.elapsed_ms +
             " ms" +
-            suffix;
+            suffix +
+            blocked;
         renderPagination((outcome.hits || []).length > 0);
     }
 

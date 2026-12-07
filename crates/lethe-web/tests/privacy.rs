@@ -16,7 +16,7 @@ use axum::{Json, Router};
 use http_body_util::BodyExt;
 use lethe_cache::Cache;
 use lethe_config::{Config, EgressMode};
-use lethe_core::{BreakerRegistry, Engine, RateLimiter};
+use lethe_core::{AdblockEngine, BreakerRegistry, Engine, RateLimiter};
 use lethe_engines::{MockEngine, SearxngEngine};
 use lethe_http::HttpClient;
 use lethe_web::{router, AppState};
@@ -40,6 +40,7 @@ fn build_state(config: Config, engines: Vec<Arc<dyn Engine>>) -> AppState {
         Arc::new(BreakerRegistry::new(2, Duration::from_secs(60))),
         Arc::new(Semaphore::new(8)),
         Arc::new(RateLimiter::new(0)),
+        Arc::new(AdblockEngine::with_builtin()),
     )
 }
 
@@ -96,6 +97,7 @@ async fn security_headers_badges_and_outbound_rel_are_present() {
     let html = body_text(index).await;
     assert!(html.contains("egress: direct (IP visible)"));
     assert!(html.contains("cache: memory"));
+    assert!(html.contains("adblock: on"));
     assert!(html.contains("circuit open: mock ("));
 
     let health = app

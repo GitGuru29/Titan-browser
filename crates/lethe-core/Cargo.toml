@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+lethe-adblock = { path = "../lethe-adblock" }
 lethe-http = { path = "../lethe-http" }
 lethe-privacy = { path = "../lethe-privacy" }
 tokio.workspace = true

@@ -10,7 +10,7 @@ use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use lethe_cache::Cache;
 use lethe_config::Config;
-use lethe_core::{BreakerRegistry, Engine, RateLimiter};
+use lethe_core::{AdblockEngine, BreakerRegistry, Engine, RateLimiter};
 use lethe_engines::MockEngine;
 use lethe_http::HttpClient;
 use lethe_web::{router, AppState};
@@ -30,6 +30,7 @@ fn app() -> axum::Router {
         Arc::new(BreakerRegistry::new(3, Duration::from_secs(60))),
         Arc::new(Semaphore::new(8)),
         Arc::new(RateLimiter::new(0)),
+        Arc::new(AdblockEngine::with_builtin()),
     );
     router(state)
 }
@@ -54,6 +55,7 @@ async fn health_reports_ok_and_engines() {
     let text = body_text(response).await;
     assert!(text.contains("\"status\":\"ok\""));
     assert!(text.contains("\"mock\""));
+    assert!(text.contains("\"adblock\""));
 }
 
 #[tokio::test]
@@ -167,6 +169,7 @@ async fn media_proxy_is_disabled_by_default_and_blocks_ssrf_when_enabled() {
         Arc::new(BreakerRegistry::new(3, Duration::from_secs(60))),
         Arc::new(Semaphore::new(8)),
         Arc::new(RateLimiter::new(0)),
+        Arc::new(AdblockEngine::with_builtin()),
     ));
 
     for target in [
@@ -174,6 +177,7 @@ async fn media_proxy_is_disabled_by_default_and_blocks_ssrf_when_enabled() {
         "http://169.254.169.254/latest/meta-data/",
         "http://localhost/secret.png",
         "http://[::1]/a.png",
+        "https://ad.doubleclick.net/pixel.png",
     ] {
         let resp = enabled_app
             .clone()

@@ -9,7 +9,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::routing::get;
 use axum::{Json, Router};
 use lethe_core::{
-    BreakerRegistry, Engine, EngineError, Query, RateLimiter, SafeSearch, SearchCtx,
+    AdblockEngine, BreakerRegistry, Engine, EngineError, Query, RateLimiter, SafeSearch, SearchCtx,
 };
 use lethe_engines::{
     BraveEngine, KagiEngine, MarginaliaEngine, MojeekEngine, SearxngEngine, WikipediaEngine,
@@ -169,6 +169,7 @@ fn test_ctx() -> SearchCtx {
         limit: Arc::new(Semaphore::new(8)),
         breakers: Arc::new(BreakerRegistry::new(3, Duration::from_secs(60))),
         rate: Arc::new(RateLimiter::new(0)),
+        adblock: Arc::new(AdblockEngine::disabled()),
     }
 }
 

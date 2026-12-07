@@ -59,24 +59,29 @@ fn parse(html: &str, max: usize) -> Vec<RawHit> {
 
     anchors
         .into_iter()
-        .take(max)
         .enumerate()
-        .filter_map(|(i, (url, title))| {
-            if title.is_empty() || !url.starts_with("http") {
+        .filter_map(|(i, (url, title, is_ad))| {
+            if is_ad || title.is_empty() || !url.starts_with("http") {
                 return None;
             }
             Some(RawHit {
                 url,
                 title,
                 snippet: snippets.get(i).cloned().unwrap_or_default(),
-                rank: (i + 1) as u16,
+                rank: 0,
                 engine: "duckduckgo".into(),
             })
+        })
+        .take(max)
+        .enumerate()
+        .map(|(idx, mut hit)| {
+            hit.rank = (idx + 1) as u16;
+            hit
         })
         .collect()
 }
 
-fn extract_anchors(html: &str) -> Vec<(String, String)> {
+fn extract_anchors(html: &str) -> Vec<(String, String, bool)> {
     let mut out = Vec::new();
     let mut pos = 0;
     while let Some(rel) = html[pos..].find("class=\"result__a\"") {
@@ -99,7 +104,14 @@ fn extract_anchors(html: &str) -> Vec<(String, String)> {
         };
         let text_end = text_start + text_end_rel;
         let title = unescape_html(&strip_tags(&html[text_start..text_end]));
-        out.push((normalize_ddg_href(&unescape_html(&href)), title));
+        let url = normalize_ddg_href(&unescape_html(&href));
+        let container_start = html[..tag_start]
+            .rfind("class=\"result ")
+            .unwrap_or(tag_start);
+        let is_ad = html[container_start..tag_start].contains("result--ad")
+            || url.contains("duckduckgo.com/y.js")
+            || url.contains("/y.js?");
+        out.push((url, title, is_ad));
         pos = text_end + 4;
     }
     out
@@ -177,5 +189,24 @@ mod tests {
     #[test]
     fn handles_empty() {
         assert!(parse("", 10).is_empty());
+    }
+
+    #[test]
+    fn skips_sponsored_ad_results() {
+        let html = r##"
+            <div class="result result--ad">
+                <a class="result__a" href="https://duckduckgo.com/y.js?ad_domain=ads.example">Sponsored</a>
+                <a class="result__snippet" href="#">Ad snippet</a>
+            </div>
+            <div class="result results_links">
+                <a class="result__a" href="https://organic.example/page">Organic</a>
+                <a class="result__snippet" href="#">Organic snippet</a>
+            </div>
+        "##;
+        let hits = parse(html, 10);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].url, "https://organic.example/page");
+        assert_eq!(hits[0].snippet, "Organic snippet");
+        assert_eq!(hits[0].rank, 1);
     }
 }

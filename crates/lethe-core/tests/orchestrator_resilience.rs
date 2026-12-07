@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use lethe_core::{
-    execute, BreakerRegistry, Engine, EngineError, Query, RateLimiter, RawHit, SafeSearch,
-    SearchCtx, SearchEvent,
+    execute, AdblockEngine, BreakerRegistry, Engine, EngineError, Query, RateLimiter, RawHit,
+    SafeSearch, SearchCtx, SearchEvent,
 };
 use lethe_http::HttpClient;
 use tokio::sync::{mpsc, Semaphore};
@@ -108,6 +108,7 @@ fn make_ctx(
         limit: Arc::new(Semaphore::new(8)),
         breakers,
         rate,
+        adblock: Arc::new(AdblockEngine::with_builtin()),
     }
 }
 
@@ -252,4 +253,75 @@ async fn rate_limiter_skips_over_budget_engine() {
         second.stats[0].error.as_deref(),
         Some("rate limited — skipped")
     );
+}
+
+struct MixedAdEngine;
+
+#[async_trait]
+impl Engine for MixedAdEngine {
+    fn id(&self) -> &str {
+        "mixed"
+    }
+
+    async fn search(&self, _ctx: &SearchCtx, _q: &Query) -> Result<Vec<RawHit>, EngineError> {
+        Ok(vec![
+            RawHit {
+                url: "https://ad.doubleclick.net/clk?id=1".into(),
+                title: "Sponsored Ad".into(),
+                snippet: "Buy now".into(),
+                rank: 1,
+                engine: "mixed".into(),
+            },
+            RawHit {
+                url: "https://duckduckgo.com/y.js?ad_domain=foo.example".into(),
+                title: "DDG Ad".into(),
+                snippet: "Ad".into(),
+                rank: 2,
+                engine: "mixed".into(),
+            },
+            RawHit {
+                url: "https://docs.rs/tokio".into(),
+                title: "Tokio docs".into(),
+                snippet: "Async runtime".into(),
+                rank: 3,
+                engine: "mixed".into(),
+            },
+        ])
+    }
+}
+
+#[tokio::test]
+async fn adblock_filters_ad_hits_from_partial_and_final() {
+    let engines: Vec<Arc<dyn Engine>> = vec![Arc::new(MixedAdEngine)];
+    let breakers = Arc::new(BreakerRegistry::new(3, Duration::from_secs(60)));
+    let rate = Arc::new(RateLimiter::new(0));
+    let adblock = Arc::new(AdblockEngine::with_builtin());
+    let ctx = SearchCtx {
+        deadline: Instant::now() + Duration::from_millis(500),
+        per_engine_timeout: Duration::from_millis(200),
+        max_hits: 10,
+        http: Arc::new(HttpClient::new(Duration::from_secs(1), 1024 * 1024, None).unwrap()),
+        cancel: CancellationToken::new(),
+        limit: Arc::new(Semaphore::new(8)),
+        breakers,
+        rate,
+        adblock: adblock.clone(),
+    };
+    let q = Query::new("tokio", vec!["mixed".into()], 1, SafeSearch::Off);
+    let (tx, mut rx) = mpsc::channel(16);
+
+    let outcome = execute(engines, ctx, q, tx).await;
+    assert_eq!(outcome.ads_blocked, 2);
+    assert_eq!(outcome.hits.len(), 1);
+    assert_eq!(outcome.hits[0].url, "https://docs.rs/tokio");
+    assert_eq!(adblock.blocked_count(), 2);
+
+    let mut partial_hits = Vec::new();
+    while let Ok(ev) = rx.try_recv() {
+        if let SearchEvent::Partial { hits, .. } = ev {
+            partial_hits.extend(hits);
+        }
+    }
+    assert_eq!(partial_hits.len(), 1);
+    assert_eq!(partial_hits[0].url, "https://docs.rs/tokio");
 }

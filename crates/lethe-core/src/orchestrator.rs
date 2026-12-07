@@ -28,6 +28,8 @@ pub struct SearchOutcome {
     pub elapsed_ms: u64,
     #[serde(default)]
     pub cached: bool,
+    #[serde(default)]
+    pub ads_blocked: usize,
 }
 
 /// Events emitted while a search runs. Serialized straight to SSE by the web
@@ -80,6 +82,7 @@ pub async fn execute(
     let deadline = ctx.deadline;
     let mut all_hits: Vec<RawHit> = Vec::new();
     let mut stats: Vec<EngineStat> = Vec::new();
+    let mut ads_blocked: usize = 0;
 
     for engine in &engines {
         let id = engine.id().to_string();
@@ -162,7 +165,16 @@ pub async fn execute(
         tokio::select! {
             joined = set.join_next() => {
                 match joined {
-                    Some(Ok((engine, Ok(hits), ms))) => {
+                    Some(Ok((engine, Ok(mut hits), ms))) => {
+                        let before = hits.len();
+                        if ctx.adblock.is_enabled() {
+                            hits.retain(|hit| !ctx.adblock.is_blocked(&hit.url));
+                        }
+                        let removed = before.saturating_sub(hits.len());
+                        if removed > 0 {
+                            ads_blocked += removed;
+                            ctx.adblock.record_blocked(removed as u64);
+                        }
                         let count = hits.len();
                         stats.push(EngineStat {
                             engine: engine.clone(),
@@ -219,6 +231,7 @@ pub async fn execute(
         stats,
         elapsed_ms: started.elapsed().as_millis() as u64,
         cached: false,
+        ads_blocked,
     };
 
     let _ = tx

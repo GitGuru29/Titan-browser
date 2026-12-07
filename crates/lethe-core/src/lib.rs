@@ -7,6 +7,7 @@ pub mod rate;
 pub mod types;
 
 pub use breaker::BreakerRegistry;
+pub use lethe_adblock::AdblockEngine;
 pub use orchestrator::{execute, EngineStat, SearchEvent, SearchOutcome};
 pub use rate::RateLimiter;
 pub use types::{

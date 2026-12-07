@@ -15,6 +15,7 @@ use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
 use futures::Stream;
+use lethe_adblock::AdblockEngine;
 use lethe_cache::Cache;
 use lethe_config::{Config, EgressMode, SafeSearch as ConfigSafeSearch};
 use lethe_core::{
@@ -36,9 +37,11 @@ pub struct AppState {
     pub breakers: Arc<BreakerRegistry>,
     pub limit: Arc<Semaphore>,
     pub rate: Arc<RateLimiter>,
+    pub adblock: Arc<AdblockEngine>,
 }
 
 impl AppState {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         config: Arc<Config>,
         engines: Arc<Vec<Arc<dyn Engine>>>,
@@ -47,6 +50,7 @@ impl AppState {
         breakers: Arc<BreakerRegistry>,
         limit: Arc<Semaphore>,
         rate: Arc<RateLimiter>,
+        adblock: Arc<AdblockEngine>,
     ) -> Self {
         Self {
             config,
@@ -56,6 +60,7 @@ impl AppState {
             breakers,
             limit,
             rate,
+            adblock,
         }
     }
 }
@@ -167,6 +172,11 @@ fn make_ctx(state: &AppState) -> SearchCtx {
         limit: state.limit.clone(),
         breakers: state.breakers.clone(),
         rate: state.rate.clone(),
+        adblock: if state.config.adblock.enabled && state.config.adblock.filter_search_results {
+            state.adblock.clone()
+        } else {
+            Arc::new(AdblockEngine::disabled())
+        },
     }
 }
 
@@ -218,6 +228,7 @@ async fn search_ssr(
         stats: Vec::new(),
         elapsed_ms: 0,
         cached: false,
+        ads_blocked: 0,
     });
     if !state.config.privacy.no_cache_mode {
         if let Ok(json) = serde_json::to_string(&outcome) {
@@ -329,6 +340,7 @@ async fn health(State(state): State<AppState>) -> Json<serde_json::Value> {
         })
         .collect();
 
+    let adblock_stats = state.adblock.stats();
     Json(serde_json::json!({
         "status": "ok",
         "engines": state.engines.iter().map(|e| e.id().to_string()).collect::<Vec<_>>(),
@@ -337,6 +349,11 @@ async fn health(State(state): State<AppState>) -> Json<serde_json::Value> {
         "breakers_open": open.len(),
         "open_circuits": open_circuits,
         "egress": format!("{:?}", state.config.egress.mode).to_lowercase(),
+        "adblock": {
+            "enabled": adblock_stats.enabled,
+            "rules": adblock_stats.total_rules,
+            "blocked_total": adblock_stats.blocked_total,
+        },
     }))
 }
 
@@ -376,6 +393,11 @@ fn render_badges(state: &AppState) -> Markup {
                 span class="badge badge-ok" { "cache: off" }
             } @else {
                 span class="badge" { "cache: memory" }
+            }
+            @if state.config.adblock.enabled && state.adblock.is_enabled() {
+                span class="badge badge-ok" { "adblock: on" }
+            } @else {
+                span class="badge" { "adblock: off" }
             }
             @for (engine, secs) in open {
                 span class="badge badge-warn" { "circuit open: " (engine) " (" (secs) "s)" }
@@ -471,6 +493,7 @@ fn render_results(state: &AppState, query: &str, page: u32, outcome: &SearchOutc
                     p id="status" class="status" {
                         (outcome.hits.len()) " results in " (outcome.elapsed_ms) " ms"
                         @if outcome.cached { " (cached)" }
+                        @if outcome.ads_blocked > 0 { " · " (outcome.ads_blocked) " ads blocked" }
                     }
                     div id="results" {
                         (render_hit_list(config, &outcome.hits))

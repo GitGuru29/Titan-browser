@@ -15,6 +15,7 @@ use axum::extract::{Query as QueryParams, State};
 use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use futures::StreamExt;
+use lethe_adblock::BlockDecision;
 use lethe_config::EgressMode;
 use serde::Deserialize;
 use url::Url;
@@ -50,6 +51,16 @@ pub(crate) async fn proxy_media(
         Ok(u) => u,
         Err((status, msg)) => return (status, msg).into_response(),
     };
+
+    if state.config.adblock.enabled
+        && state.config.adblock.block_media_proxy
+        && matches!(
+            state.adblock.check_and_record(parsed.as_str()),
+            BlockDecision::Blocked { .. }
+        )
+    {
+        return (StatusCode::FORBIDDEN, "blocked by adblock engine").into_response();
+    }
 
     let host = parsed.host_str().unwrap_or("");
     let port = parsed.port_or_known_default().unwrap_or(443);

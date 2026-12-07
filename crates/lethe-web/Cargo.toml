@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+lethe-adblock = { path = "../lethe-adblock" }
 lethe-cache = { path = "../lethe-cache" }
 lethe-config = { path = "../lethe-config" }
 lethe-core = { path = "../lethe-core" }

@@ -23,6 +23,7 @@ runs and streams):
 |---|---|
 | `lethe-config` | TOML config + defaults + validation |
 | `lethe-privacy` | tracker-param stripping, dedup canonicalization, safe hrefs |
+| `lethe-adblock` | EasyList/ABP & hosts-file ad/tracker blocking engine (built-in + custom lists) |
 | `lethe-cache` | byte-budgeted in-memory LRU with TTL |
 | `lethe-http` | shared `reqwest`/rustls client, no cookies, hard body cap, proxy egress |
 | `lethe-core` | domain types, `Engine` trait, orchestrator (deadline + cancellation, global concurrency limit), circuit breakers, per-engine rate limiting, RRF fusion |
@@ -148,9 +149,10 @@ as swappable. Respect upstream rate limits and terms.
 ## Roadmap
 
 M0–M6 core roadmap items are implemented: RRF orchestration, circuit breakers, global
-concurrency limit, per-engine rate limiting, Wikipedia/Marginalia/Brave/Mojeek/Kagi JSON
-adapters, SSR + SSE pagination UI, Tor SOCKS5 startup probing, UI egress/circuit badges,
-opt-in SSRF-guarded media proxy, fusion benchmark, memory/RSS regression harness, privacy &
-resilience regression suites, smoke script, and hardened systemd unit. Optional future work:
-`SIGHUP` config hot-reload, news/image verticals, and `cargo-fuzz` targets. See §16 of the
-architecture document.
+concurrency limit, per-engine rate limiting, `lethe-adblock` (ABP/hosts filter engine
+wired into DuckDuckGo HTML, search fusion, `/proxy/media`, and UI stats),
+Wikipedia/Marginalia/Brave/Mojeek/Kagi JSON adapters, SSR + SSE pagination UI, Tor SOCKS5
+startup probing, UI egress/circuit badges, opt-in SSRF-guarded media proxy, fusion
+benchmark, memory/RSS regression harness, privacy & resilience regression suites, smoke
+script, and hardened systemd unit. Optional future work: `SIGHUP` config hot-reload,
+news/image verticals, and `cargo-fuzz` targets. See §16 of the architecture document.

@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use lethe_adblock::AdblockEngine;
 use lethe_cache::Cache;
 use lethe_config::{Config, EgressMode};
 use lethe_core::{BreakerRegistry, RateLimiter};
@@ -85,6 +86,14 @@ async fn run(config: Config) -> Result<(), Box<dyn std::error::Error>> {
     ));
     let limit = Arc::new(Semaphore::new(config.egress.max_concurrent_requests.max(1)));
     let rate = Arc::new(RateLimiter::new(config.search.rate_limit_per_min));
+    let adblock = Arc::new(AdblockEngine::build(
+        config.adblock.enabled,
+        config.adblock.builtin_lists,
+        &config.adblock.filter_files,
+        &config.adblock.custom_rules,
+        &config.adblock.allowlist,
+    )?);
+    let adblock_rules = adblock.stats().total_rules;
 
     let state = AppState::new(
         Arc::new(config.clone()),
@@ -94,6 +103,7 @@ async fn run(config: Config) -> Result<(), Box<dyn std::error::Error>> {
         breakers,
         limit,
         rate,
+        adblock,
     );
     let app = router(state);
 
@@ -105,6 +115,7 @@ async fn run(config: Config) -> Result<(), Box<dyn std::error::Error>> {
         engines = ?engine_ids,
         egress = ?config.egress.mode,
         cache_bytes,
+        adblock_rules,
         "lethe listening"
     );
 

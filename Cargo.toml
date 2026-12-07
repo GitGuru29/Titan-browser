@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
+    "crates/lethe-adblock",
     "crates/lethe-core",
     "crates/lethe-engines",
     "crates/lethe-http",
@@ -53,6 +54,7 @@ name = "lethe"
 path = "src/main.rs"
 
 [dependencies]
+lethe-adblock = { path = "crates/lethe-adblock" }
 lethe-config = { path = "crates/lethe-config" }
 lethe-core = { path = "crates/lethe-core" }
 lethe-engines = { path = "crates/lethe-engines" }

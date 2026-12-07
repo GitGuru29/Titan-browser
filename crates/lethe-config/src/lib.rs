@@ -27,6 +27,7 @@ pub struct Config {
     pub http: HttpConfig,
     pub privacy: PrivacyConfig,
     pub ui: UiConfig,
+    pub adblock: AdblockConfig,
     pub engines: BTreeMap<String, EngineConfig>,
 }
 
@@ -49,6 +50,7 @@ impl Default for Config {
             http: HttpConfig::default(),
             privacy: PrivacyConfig::default(),
             ui: UiConfig::default(),
+            adblock: AdblockConfig::default(),
             engines,
         }
     }
@@ -241,6 +243,32 @@ impl Default for UiConfig {
             load_remote_media: false,
             media_proxy_allowlist: Vec::new(),
             theme: "auto".into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct AdblockConfig {
+    pub enabled: bool,
+    pub builtin_lists: bool,
+    pub filter_files: Vec<String>,
+    pub custom_rules: Vec<String>,
+    pub allowlist: Vec<String>,
+    pub filter_search_results: bool,
+    pub block_media_proxy: bool,
+}
+
+impl Default for AdblockConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            builtin_lists: true,
+            filter_files: Vec::new(),
+            custom_rules: Vec::new(),
+            allowlist: Vec::new(),
+            filter_search_results: true,
+            block_media_proxy: true,
         }
     }
 }

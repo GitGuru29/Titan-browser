@@ -79,6 +79,19 @@ load_remote_media = false
 # Theme: "auto" | "light" | "dark"
 theme = "auto"
 
+[adblock]
+# Built-in ad/tracker/sponsored-redirector filter engine.
+enabled = true
+builtin_lists = true
+# Optional paths to local EasyList / AdGuard / hosts files.
+filter_files = []
+# Inline ABP or hosts-format rules (e.g. "||ads.example^").
+custom_rules = []
+# Domains or `@@` exception rules never to block.
+allowlist = []
+filter_search_results = true
+block_media_proxy = true
+
 # ---------------------------------------------------------------------------
 # Engines. Add/remove as you like. Prefer official APIs; HTML scrapers are
 # best-effort and may break when upstream markup changes.
