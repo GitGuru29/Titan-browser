@@ -15,7 +15,12 @@ pub struct WikipediaEngine {
 }
 
 impl WikipediaEngine {
-    pub fn new(name: String, language: Option<&str>, base_url: Option<String>, weight: f32) -> Self {
+    pub fn new(
+        name: String,
+        language: Option<&str>,
+        base_url: Option<String>,
+        weight: f32,
+    ) -> Self {
         let lang = sanitize_language(language.unwrap_or("en"));
         let base_url = base_url
             .map(|u| u.trim_end_matches('/').to_string())
@@ -118,10 +123,7 @@ fn parse(body: &str, engine: &str, base_url: &str, max: usize) -> Result<Vec<Raw
             if title.is_empty() {
                 return None;
             }
-            let raw_snippet = item
-                .get("snippet")
-                .and_then(|s| s.as_str())
-                .unwrap_or("");
+            let raw_snippet = item.get("snippet").and_then(|s| s.as_str()).unwrap_or("");
             let snippet = unescape_html(&strip_tags(raw_snippet)).trim().to_string();
             Some(RawHit {
                 url: article_url(base_url, title),
@@ -181,7 +183,13 @@ mod tests {
     #[test]
     fn rejects_malformed_json() {
         assert!(parse("not json", "wikipedia", "https://en.wikipedia.org", 10).is_err());
-        assert!(parse(r#"{"batchcomplete": true}"#, "wikipedia", "https://en.wikipedia.org", 10).is_err());
+        assert!(parse(
+            r#"{"batchcomplete": true}"#,
+            "wikipedia",
+            "https://en.wikipedia.org",
+            10
+        )
+        .is_err());
     }
 
     #[test]

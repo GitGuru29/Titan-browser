@@ -179,12 +179,7 @@ impl AdblockEngine {
                 rule: format!("||{domain}^$important"),
             };
         }
-        for rule in self
-            .parsed
-            .block_patterns
-            .iter()
-            .filter(|r| r.important)
-        {
+        for rule in self.parsed.block_patterns.iter().filter(|r| r.important) {
             if rule.matches(&url_lower, &host, &path_and_query) {
                 return BlockDecision::Blocked {
                     rule: rule.raw.clone(),
@@ -208,12 +203,7 @@ impl AdblockEngine {
                 rule: format!("||{domain}^"),
             };
         }
-        for rule in self
-            .parsed
-            .block_patterns
-            .iter()
-            .filter(|r| !r.important)
-        {
+        for rule in self.parsed.block_patterns.iter().filter(|r| !r.important) {
             if rule.matches(&url_lower, &host, &path_and_query) {
                 return BlockDecision::Blocked {
                     rule: rule.raw.clone(),
@@ -248,11 +238,9 @@ impl AdblockEngine {
     }
 
     pub fn stats(&self) -> AdblockStats {
-        let domain_rules =
-            self.parsed.block_domains.len() + self.parsed.important_domains.len();
+        let domain_rules = self.parsed.block_domains.len() + self.parsed.important_domains.len();
         let pattern_rules = self.parsed.block_patterns.len();
-        let exception_rules =
-            self.parsed.allow_domains.len() + self.parsed.allow_patterns.len();
+        let exception_rules = self.parsed.allow_domains.len() + self.parsed.allow_patterns.len();
         AdblockStats {
             enabled: self.enabled,
             domain_rules,

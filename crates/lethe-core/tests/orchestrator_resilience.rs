@@ -129,7 +129,12 @@ async fn slow_engine_times_out_while_fast_engine_streams_partial_and_final() {
     let breakers = Arc::new(BreakerRegistry::new(3, Duration::from_secs(60)));
     let rate = Arc::new(RateLimiter::new(0));
     let ctx = make_ctx(300, 80, breakers, rate);
-    let q = Query::new("resilience", vec!["fast".into(), "slow".into()], 1, SafeSearch::Off);
+    let q = Query::new(
+        "resilience",
+        vec!["fast".into(), "slow".into()],
+        1,
+        SafeSearch::Off,
+    );
     let (tx, mut rx) = mpsc::channel(32);
 
     let outcome = execute(engines, ctx, q, tx).await;
@@ -145,7 +150,9 @@ async fn slow_engine_times_out_while_fast_engine_streams_partial_and_final() {
     assert!(events
         .iter()
         .any(|e| matches!(e, SearchEvent::EngineError { engine, .. } if engine == "slow")));
-    assert!(events.iter().any(|e| matches!(e, SearchEvent::Final { .. })));
+    assert!(events
+        .iter()
+        .any(|e| matches!(e, SearchEvent::Final { .. })));
 
     assert_eq!(outcome.hits.len(), 1);
     assert_eq!(outcome.hits[0].url, "https://fast.example/resilience");

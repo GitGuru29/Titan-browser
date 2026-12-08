@@ -60,12 +60,7 @@ fn parse(body: &str, engine: &str, max: usize) -> Result<Vec<RawHit>, ()> {
     let results = value.get("results").and_then(|r| r.as_array()).ok_or(())?;
 
     Ok(extract_json_hits(
-        results,
-        engine,
-        max,
-        "url",
-        "title",
-        "content",
+        results, engine, max, "url", "title", "content",
     ))
 }
 

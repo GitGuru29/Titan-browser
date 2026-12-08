@@ -147,7 +147,9 @@ mod tests {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap().to_string();
         drop(listener);
-        assert!(probe_socks5(&addr, Duration::from_millis(200)).await.is_err());
+        assert!(probe_socks5(&addr, Duration::from_millis(200))
+            .await
+            .is_err());
 
         let bad_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let bad_addr = bad_listener.local_addr().unwrap().to_string();
@@ -157,6 +159,8 @@ mod tests {
             let _ = sock.read_exact(&mut req).await;
             let _ = sock.write_all(&[0x05, 0xff]).await;
         });
-        assert!(probe_socks5(&bad_addr, Duration::from_secs(1)).await.is_err());
+        assert!(probe_socks5(&bad_addr, Duration::from_secs(1))
+            .await
+            .is_err());
     }
 }

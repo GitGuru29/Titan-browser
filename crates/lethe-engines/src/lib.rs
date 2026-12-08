@@ -13,7 +13,11 @@ use adapters::common::resolve_api_key;
 use lethe_config::Config;
 use lethe_core::Engine;
 
-fn require_key_or_warn(name: &str, configured_env: Option<&str>, default_env: &str) -> Option<String> {
+fn require_key_or_warn(
+    name: &str,
+    configured_env: Option<&str>,
+    default_env: &str,
+) -> Option<String> {
     let env_name = configured_env.unwrap_or(default_env);
     let key = resolve_api_key(Some(env_name));
     if key.is_none() {

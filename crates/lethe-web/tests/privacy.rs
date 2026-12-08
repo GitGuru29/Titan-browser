@@ -246,12 +246,7 @@ async fn outbound_requests_omit_cookies_and_referer_and_default_logs_omit_query(
         axum::serve(listener, upstream).await.unwrap();
     });
 
-    let searx = SearxngEngine::new(
-        "searx".into(),
-        format!("http://{addr}"),
-        1.0,
-        Vec::new(),
-    );
+    let searx = SearxngEngine::new("searx".into(), format!("http://{addr}"), 1.0, Vec::new());
     let app = router(build_state(Config::default(), vec![Arc::new(searx)]));
 
     let logs = BufWriter::default();

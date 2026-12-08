@@ -94,12 +94,7 @@ fn parse(body: &str, engine: &str, max: usize) -> Result<Vec<RawHit>, EngineErro
         .ok_or(EngineError::Parse)?;
 
     Ok(extract_json_hits(
-        results,
-        engine,
-        max,
-        "url",
-        "title",
-        "desc",
+        results, engine, max, "url", "title", "desc",
     ))
 }
 
@@ -130,13 +125,22 @@ mod tests {
     #[test]
     fn maps_rate_limit_status_to_blocked() {
         let body = r#"{"response":{"status":"ERROR: Daily Limit Reached"}}"#;
-        assert!(matches!(parse(body, "mojeek", 10), Err(EngineError::Blocked)));
+        assert!(matches!(
+            parse(body, "mojeek", 10),
+            Err(EngineError::Blocked)
+        ));
     }
 
     #[test]
     fn rejects_malformed() {
-        assert!(matches!(parse("not json", "mojeek", 10), Err(EngineError::Parse)));
-        assert!(matches!(parse(r#"{"results":[]}"#, "mojeek", 10), Err(EngineError::Parse)));
+        assert!(matches!(
+            parse("not json", "mojeek", 10),
+            Err(EngineError::Parse)
+        ));
+        assert!(matches!(
+            parse(r#"{"results":[]}"#, "mojeek", 10),
+            Err(EngineError::Parse)
+        ));
     }
 
     #[test]

@@ -83,9 +83,12 @@ impl BreakerRegistry {
         let mut out: Vec<(String, u64)> = guard
             .iter()
             .filter_map(|(name, b)| {
-                b.open_until
-                    .filter(|&until| until > now)
-                    .map(|until| (name.clone(), until.saturating_duration_since(now).as_secs().max(1)))
+                b.open_until.filter(|&until| until > now).map(|until| {
+                    (
+                        name.clone(),
+                        until.saturating_duration_since(now).as_secs().max(1),
+                    )
+                })
             })
             .collect();
         out.sort_by(|a, b| a.0.cmp(&b.0));

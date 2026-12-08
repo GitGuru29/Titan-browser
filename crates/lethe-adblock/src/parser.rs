@@ -199,7 +199,8 @@ fn parse_options(raw: Option<&str>) -> RuleOptions {
 fn parse_pure_domain_rule(pattern: &str) -> Option<String> {
     let rest = pattern.strip_prefix("||")?;
     let domain = rest.strip_suffix('^').unwrap_or(rest);
-    if domain.contains('/') || domain.contains('*') || domain.contains('^') || domain.contains('|') {
+    if domain.contains('/') || domain.contains('*') || domain.contains('^') || domain.contains('|')
+    {
         return None;
     }
     let clean = domain.trim().trim_end_matches('.').to_ascii_lowercase();
@@ -210,11 +211,7 @@ fn parse_pure_domain_rule(pattern: &str) -> Option<String> {
     }
 }
 
-fn compile_pattern_rule(
-    raw: &str,
-    pattern: &str,
-    opts: RuleOptions,
-) -> Option<PatternRule> {
+fn compile_pattern_rule(raw: &str, pattern: &str, opts: RuleOptions) -> Option<PatternRule> {
     let mut pat = pattern.trim();
     let mut host_suffix: Option<String> = None;
     let mut anchor_start = false;
@@ -222,9 +219,7 @@ fn compile_pattern_rule(
 
     if let Some(rest) = pat.strip_prefix("||") {
         // Extract domain prefix before `/`, `*`, or `^`.
-        let split_pos = rest
-            .find(['/', '*', '^'])
-            .unwrap_or(rest.len());
+        let split_pos = rest.find(['/', '*', '^']).unwrap_or(rest.len());
         let host = rest[..split_pos].trim_end_matches('.').to_ascii_lowercase();
         if !host.is_empty() && is_valid_host_token(&host) {
             host_suffix = Some(host);
@@ -273,12 +268,7 @@ fn compile_pattern_rule(
 
 impl PatternRule {
     pub fn matches(&self, url_lower: &str, host: &str, path_and_query: &str) -> bool {
-        if !self.domains.is_empty()
-            && !self
-                .domains
-                .iter()
-                .any(|d| host_matches_suffix(host, d))
-        {
+        if !self.domains.is_empty() && !self.domains.iter().any(|d| host_matches_suffix(host, d)) {
             return false;
         }
         if self

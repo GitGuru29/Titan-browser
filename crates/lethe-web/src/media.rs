@@ -72,7 +72,10 @@ pub(crate) async fn proxy_media(
 
     let upstream = match client
         .get(parsed.as_str())
-        .header("Accept", "image/png,image/jpeg,image/webp,image/gif,image/x-icon")
+        .header(
+            "Accept",
+            "image/png,image/jpeg,image/webp,image/gif,image/x-icon",
+        )
         .send()
         .await
     {
@@ -81,18 +84,32 @@ pub(crate) async fn proxy_media(
     };
 
     if !upstream.status().is_success() {
-        return (StatusCode::BAD_GATEWAY, "upstream returned non-success status").into_response();
+        return (
+            StatusCode::BAD_GATEWAY,
+            "upstream returned non-success status",
+        )
+            .into_response();
     }
 
     let mime = upstream
         .headers()
         .get(header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
-        .map(|s| s.split(';').next().unwrap_or("").trim().to_ascii_lowercase())
+        .map(|s| {
+            s.split(';')
+                .next()
+                .unwrap_or("")
+                .trim()
+                .to_ascii_lowercase()
+        })
         .unwrap_or_default();
 
     if !is_allowed_image_mime(&mime) {
-        return (StatusCode::UNSUPPORTED_MEDIA_TYPE, "unsupported media content-type").into_response();
+        return (
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "unsupported media content-type",
+        )
+            .into_response();
     }
 
     let cap = state.config.http.max_body_bytes.min(MAX_MEDIA_BYTES);
@@ -133,7 +150,10 @@ fn parse_target_url(raw: &str, allowlist: &[String]) -> Result<Url, (StatusCode,
         return Err((StatusCode::BAD_REQUEST, "only http(s) URLs are allowed"));
     }
     if !url.username().is_empty() || url.password().is_some() {
-        return Err((StatusCode::BAD_REQUEST, "embedded URL credentials are rejected"));
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "embedded URL credentials are rejected",
+        ));
     }
     let Some(host) = url.host_str() else {
         return Err((StatusCode::BAD_REQUEST, "missing host"));
@@ -184,9 +204,12 @@ async fn build_media_client(
         }
     }
 
-    builder
-        .build()
-        .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "failed to build media client"))
+    builder.build().map_err(|_| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "failed to build media client",
+        )
+    })
 }
 
 fn is_blocked_hostname(host: &str) -> bool {
@@ -204,8 +227,7 @@ fn host_allowed(host: &str, allowlist: &[String]) -> bool {
     let host = host.trim_end_matches('.').to_ascii_lowercase();
     allowlist.iter().any(|entry| {
         let entry = entry.trim().trim_end_matches('.').to_ascii_lowercase();
-        !entry.is_empty()
-            && (host == entry || host.ends_with(&format!(".{entry}")))
+        !entry.is_empty() && (host == entry || host.ends_with(&format!(".{entry}")))
     })
 }
 
