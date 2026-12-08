@@ -9,6 +9,7 @@ lethe-adblock = { path = "../lethe-adblock" }
 lethe-cache = { path = "../lethe-cache" }
 lethe-config = { path = "../lethe-config" }
 lethe-core = { path = "../lethe-core" }
+lethe-engines = { path = "../lethe-engines" }
 lethe-http = { path = "../lethe-http" }
 lethe-privacy = { path = "../lethe-privacy" }
 async-stream.workspace = true

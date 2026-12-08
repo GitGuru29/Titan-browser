@@ -154,5 +154,6 @@ wired into DuckDuckGo HTML, search fusion, `/proxy/media`, and UI stats),
 Wikipedia/Marginalia/Brave/Mojeek/Kagi JSON adapters, SSR + SSE pagination UI, Tor SOCKS5
 startup probing, UI egress/circuit badges, opt-in SSRF-guarded media proxy, fusion
 benchmark, memory/RSS regression harness, privacy & resilience regression suites, smoke
-script, and hardened systemd unit. Optional future work: `SIGHUP` config hot-reload,
-news/image verticals, and `cargo-fuzz` targets. See §16 of the architecture document.
+script, hardened systemd unit, and `SIGHUP` hot-reload of engine enable/disable +
+weights (other settings require restart). Optional future work: news/image verticals
+and `cargo-fuzz` targets. See §16 of the architecture document.

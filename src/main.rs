@@ -31,10 +31,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .enable_all()
         .build()?;
 
-    runtime.block_on(run(config))
+    runtime.block_on(run(config, path))
 }
 
-async fn run(config: Config) -> Result<(), Box<dyn std::error::Error>> {
+async fn run(config: Config, config_path: String) -> Result<(), Box<dyn std::error::Error>> {
     let proxy = match config.egress.mode {
         EgressMode::Direct => None,
         EgressMode::Tor | EgressMode::Proxy => Some(format!("socks5h://{}", config.egress.socks)),
@@ -105,6 +105,9 @@ async fn run(config: Config) -> Result<(), Box<dyn std::error::Error>> {
         rate,
         adblock,
     );
+    if config.server.hot_reload {
+        lethe_web::spawn_sighup_reload(state.clone(), config_path.clone());
+    }
     let app = router(state);
 
     let addr: std::net::SocketAddr = config.server.bind.parse()?;
@@ -116,6 +119,7 @@ async fn run(config: Config) -> Result<(), Box<dyn std::error::Error>> {
         egress = ?config.egress.mode,
         cache_bytes,
         adblock_rules,
+        hot_reload = config.server.hot_reload,
         "lethe listening"
     );
 

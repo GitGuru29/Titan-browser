@@ -76,6 +76,92 @@ async fn index_sets_privacy_headers() {
 }
 
 #[tokio::test]
+async fn reload_from_config_swaps_engine_set() {
+    let dir = std::env::temp_dir().join(format!(
+        "lethe-reload-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("lethe.toml");
+
+    std::fs::write(
+        &path,
+        r#"
+[engines.alpha]
+enabled = true
+kind = "mock"
+weight = 1.0
+
+[engines.beta]
+enabled = false
+kind = "mock"
+weight = 1.0
+"#,
+    )
+    .unwrap();
+
+    let config = lethe_config::load(path.to_str().unwrap()).unwrap();
+    let engines = lethe_engines::build_engines(&config);
+    let state = AppState::new(
+        Arc::new(config),
+        Arc::new(engines),
+        Arc::new(HttpClient::new(Duration::from_secs(2), 1 << 20, None).unwrap()),
+        Arc::new(Cache::new(1 << 20, Duration::from_secs(60))),
+        Arc::new(BreakerRegistry::new(3, Duration::from_secs(60))),
+        Arc::new(Semaphore::new(8)),
+        Arc::new(RateLimiter::new(0)),
+        Arc::new(AdblockEngine::with_builtin()),
+    );
+
+    let (_, eng) = state.snapshot().await;
+    let ids: Vec<String> = eng.iter().map(|e| e.id().to_string()).collect();
+    assert_eq!(ids, vec!["alpha"]);
+
+    // Flip enable/disable and change weight (weight is baked into engine at build time).
+    std::fs::write(
+        &path,
+        r#"
+[engines.alpha]
+enabled = false
+kind = "mock"
+weight = 1.0
+
+[engines.beta]
+enabled = true
+kind = "mock"
+weight = 2.5
+"#,
+    )
+    .unwrap();
+
+    let summary = state
+        .reload_from_path(path.to_str().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(summary.engine_ids, vec!["beta"]);
+    let (_, eng2) = state.snapshot().await;
+    let ids2: Vec<String> = eng2.iter().map(|e| e.id().to_string()).collect();
+    assert_eq!(ids2, vec!["beta"]);
+    assert_eq!(eng2[0].weight(), 2.5);
+
+    // Invalid config keeps previous engine set.
+    std::fs::write(&path, "not = [valid").unwrap();
+    let err = state
+        .reload_from_path(path.to_str().unwrap())
+        .await
+        .unwrap_err();
+    assert!(!err.is_empty());
+    let (_, eng3) = state.snapshot().await;
+    let ids3: Vec<String> = eng3.iter().map(|e| e.id().to_string()).collect();
+    assert_eq!(ids3, vec!["beta"]);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+#[tokio::test]
 async fn ssr_search_returns_fused_host_capped_results() {
     let response = app()
         .oneshot(

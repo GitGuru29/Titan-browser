@@ -28,10 +28,12 @@ use serde::Deserialize;
 use tokio::sync::{mpsc, Semaphore};
 use tokio_util::sync::CancellationToken;
 
+type SharedEngines = Arc<tokio::sync::RwLock<Arc<Vec<Arc<dyn Engine>>>>>;
+
 #[derive(Clone)]
 pub struct AppState {
     pub config: Arc<Config>,
-    pub engines: Arc<Vec<Arc<dyn Engine>>>,
+    engines: SharedEngines,
     pub http: Arc<HttpClient>,
     pub cache: Arc<Cache>,
     pub breakers: Arc<BreakerRegistry>,
@@ -54,7 +56,7 @@ impl AppState {
     ) -> Self {
         Self {
             config,
-            engines,
+            engines: Arc::new(tokio::sync::RwLock::new(engines)),
             http,
             cache,
             breakers,
@@ -63,6 +65,27 @@ impl AppState {
             adblock,
         }
     }
+
+    pub async fn snapshot(&self) -> (Arc<Config>, Arc<Vec<Arc<dyn Engine>>>) {
+        let engines = self.engines.read().await.clone();
+        (self.config.clone(), engines)
+    }
+
+    /// Reload engine enable/disable and weights from config file. Other process-level
+    /// settings (bind, egress, cache sizing, breakers, rate limits, adblock rules) require restart.
+    pub async fn reload_from_path(&self, path: &str) -> Result<ReloadSummary, String> {
+        let config = lethe_config::load(path).map_err(|e| e.to_string())?;
+        let engines = Arc::new(lethe_engines::build_engines(&config));
+        let engine_ids: Vec<String> = engines.iter().map(|e| e.id().to_string()).collect();
+        let mut guard = self.engines.write().await;
+        *guard = engines;
+        Ok(ReloadSummary { engine_ids })
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct ReloadSummary {
+    pub engine_ids: Vec<String>,
 }
 
 pub fn router(state: AppState) -> Router {
@@ -77,6 +100,39 @@ pub fn router(state: AppState) -> Router {
         .layer(middleware::from_fn(security_headers))
         .with_state(state)
 }
+
+/// Spawn a Unix SIGHUP listener that reloads config (engine enable/disable + weights) from `path`.
+/// Only fields that can be applied safely at runtime are swapped (config + engine set). Bind/proxy/cache
+/// sizing and other process-level settings still require a restart.
+#[cfg(unix)]
+pub fn spawn_sighup_reload(state: AppState, path: String) {
+    tokio::spawn(async move {
+        use tokio::signal::unix::{signal, SignalKind};
+        let mut hup = match signal(SignalKind::hangup()) {
+            Ok(s) => s,
+            Err(e) => {
+                tracing::warn!(error = %e, "failed to install SIGHUP handler; hot-reload disabled");
+                return;
+            }
+        };
+        loop {
+            if hup.recv().await.is_none() {
+                break;
+            }
+            match state.reload_from_path(&path).await {
+                Ok(summary) => {
+                    tracing::warn!(engines = ?summary.engine_ids, path = %path, "reloaded config on SIGHUP");
+                }
+                Err(e) => {
+                    tracing::warn!(error = %e, path = %path, "SIGHUP config reload failed; keeping previous config");
+                }
+            }
+        }
+    });
+}
+
+#[cfg(not(unix))]
+pub fn spawn_sighup_reload(_state: AppState, _path: String) {}
 
 const CSP: &str = "default-src 'self'; base-uri 'none'; form-action 'self'; \
                    frame-ancestors 'none'; img-src 'self' data:; style-src 'self'; \
@@ -115,17 +171,18 @@ struct SearchParams {
     page: Option<u32>,
 }
 
-fn build_query(state: &AppState, params: &SearchParams) -> Option<CoreQuery> {
+fn build_query(
+    config: &Config,
+    engines: &[Arc<dyn Engine>],
+    params: &SearchParams,
+) -> Option<CoreQuery> {
     let raw = params.q.as_deref().unwrap_or("").trim();
     if raw.is_empty() {
         return None;
     }
-    let raw: String = raw
-        .chars()
-        .take(state.config.search.max_query_len)
-        .collect();
+    let raw: String = raw.chars().take(config.search.max_query_len).collect();
 
-    let available: Vec<String> = state.engines.iter().map(|e| e.id().to_string()).collect();
+    let available: Vec<String> = engines.iter().map(|e| e.id().to_string()).collect();
 
     let mut ids: Vec<String> = match &params.engines {
         Some(list) => list
@@ -140,9 +197,9 @@ fn build_query(state: &AppState, params: &SearchParams) -> Option<CoreQuery> {
     if ids.is_empty() {
         ids = available;
     }
-    ids.truncate(state.config.search.max_engines);
+    ids.truncate(config.search.max_engines);
 
-    let safe = match state.config.search.safe_search {
+    let safe = match config.search.safe_search {
         ConfigSafeSearch::Off => SafeSearch::Off,
         ConfigSafeSearch::Moderate => SafeSearch::Moderate,
         ConfigSafeSearch::Strict => SafeSearch::Strict,
@@ -152,27 +209,25 @@ fn build_query(state: &AppState, params: &SearchParams) -> Option<CoreQuery> {
     Some(CoreQuery::new(raw, ids, page, safe))
 }
 
-fn select_engines(state: &AppState, query: &CoreQuery) -> Vec<Arc<dyn Engine>> {
-    state
-        .engines
+fn select_engines(engines: &[Arc<dyn Engine>], query: &CoreQuery) -> Vec<Arc<dyn Engine>> {
+    engines
         .iter()
         .filter(|e| query.engine_ids.iter().any(|id| id == e.id()))
         .cloned()
         .collect()
 }
 
-fn make_ctx(state: &AppState) -> SearchCtx {
+fn make_ctx(state: &AppState, config: &Config) -> SearchCtx {
     SearchCtx {
-        deadline: tokio::time::Instant::now()
-            + Duration::from_millis(state.config.search.deadline_ms),
-        per_engine_timeout: Duration::from_millis(state.config.search.per_engine_timeout_ms),
-        max_hits: state.config.search.max_hits_per_engine,
+        deadline: tokio::time::Instant::now() + Duration::from_millis(config.search.deadline_ms),
+        per_engine_timeout: Duration::from_millis(config.search.per_engine_timeout_ms),
+        max_hits: config.search.max_hits_per_engine,
         http: state.http.clone(),
         cancel: CancellationToken::new(),
         limit: state.limit.clone(),
         breakers: state.breakers.clone(),
         rate: state.rate.clone(),
-        adblock: if state.config.adblock.enabled && state.config.adblock.filter_search_results {
+        adblock: if config.adblock.enabled && config.adblock.filter_search_results {
             state.adblock.clone()
         } else {
             Arc::new(AdblockEngine::disabled())
@@ -180,7 +235,7 @@ fn make_ctx(state: &AppState) -> SearchCtx {
     }
 }
 
-fn cache_key(state: &AppState, query: &CoreQuery) -> String {
+fn cache_key(_state: &AppState, query: &CoreQuery) -> String {
     let mut hasher = blake3::Hasher::new();
     hasher.update(b"v1\0");
     hasher.update(query.normalized.as_bytes());
@@ -189,35 +244,40 @@ fn cache_key(state: &AppState, query: &CoreQuery) -> String {
         hasher.update(id.as_bytes());
     }
     hasher.update(&query.page.to_le_bytes());
-    let _ = state; // reserved for future per-config namespacing
     hasher.finalize().to_hex().to_string()
 }
 
 async fn index(State(state): State<AppState>) -> Html<String> {
-    Html(render_index(&state, None))
+    let (config, _) = state.snapshot().await;
+    Html(render_index(&state, &config, None))
 }
 
 async fn search_ssr(
     State(state): State<AppState>,
     QueryParams(params): QueryParams<SearchParams>,
 ) -> Html<String> {
-    let Some(query) = build_query(&state, &params) else {
-        return Html(render_index(&state, Some("Enter a query to search.")));
+    let (config, engines_all) = state.snapshot().await;
+    let Some(query) = build_query(&config, &engines_all, &params) else {
+        return Html(render_index(
+            &state,
+            &config,
+            Some("Enter a query to search."),
+        ));
     };
     let raw = query.raw.clone();
     let page = query.page;
     let key = cache_key(&state, &query);
-    if !state.config.privacy.no_cache_mode {
+    if !config.privacy.no_cache_mode {
         if let Some(json) = state.cache.get(&key) {
             if let Ok(mut outcome) = serde_json::from_str::<SearchOutcome>(&json) {
                 outcome.cached = true;
-                return Html(render_results(&state, &raw, page, &outcome));
+                return Html(render_results(&state, &config, &raw, page, &outcome));
             }
         }
     }
 
-    let engines = select_engines(&state, &query);
-    let ctx = make_ctx(&state);
+    let engines = select_engines(&engines_all, &query);
+    let ctx = make_ctx(&state, &config);
     let (tx, mut rx) = mpsc::channel::<SearchEvent>(64);
 
     let handle = tokio::spawn(async move { execute(engines, ctx, query, tx).await });
@@ -230,35 +290,36 @@ async fn search_ssr(
         cached: false,
         ads_blocked: 0,
     });
-    if !state.config.privacy.no_cache_mode {
+    if !config.privacy.no_cache_mode {
         if let Ok(json) = serde_json::to_string(&outcome) {
             state.cache.insert(key, json);
         }
     }
 
-    Html(render_results(&state, &raw, page, &outcome))
+    Html(render_results(&state, &config, &raw, page, &outcome))
 }
 
 async fn search_sse(
     State(state): State<AppState>,
     QueryParams(params): QueryParams<SearchParams>,
 ) -> Sse<impl Stream<Item = Result<Event, Infallible>>> {
+    let (config, engines_all) = state.snapshot().await;
     let (tx, mut rx) = mpsc::channel::<SearchEvent>(64);
     let mut tx_slot = Some(tx);
 
-    let query = build_query(&state, &params);
+    let query = build_query(&config, &engines_all, &params);
     let mut cached: Option<String> = None;
     let mut key = String::new();
 
     if let Some(q) = &query {
         key = cache_key(&state, q);
-        if !state.config.privacy.no_cache_mode {
+        if !config.privacy.no_cache_mode {
             cached = state.cache.get(&key);
         }
         if cached.is_none() {
             if let Some(tx) = tx_slot.take() {
-                let engines = select_engines(&state, q);
-                let ctx = make_ctx(&state);
+                let engines = select_engines(&engines_all, q);
+                let ctx = make_ctx(&state, &config);
                 let q = q.clone();
                 tokio::spawn(async move {
                     execute(engines, ctx, q, tx).await;
@@ -293,7 +354,7 @@ async fn search_sse(
                 }
 
                 while let Some(mut event) = rx.recv().await {
-                    if !st.config.privacy.strip_trackers {
+                    if !config.privacy.strip_trackers {
                         if let SearchEvent::Final { outcome } = &mut event {
                             for hit in &mut outcome.hits {
                                 hit.display_url = hit.url.clone();
@@ -301,7 +362,7 @@ async fn search_sse(
                         }
                     }
                     if let SearchEvent::Final { outcome } = &event {
-                        if !st.config.privacy.no_cache_mode {
+                        if !config.privacy.no_cache_mode {
                             if let Ok(json) = serde_json::to_string(outcome) {
                                 st.cache.insert(key.clone(), json);
                             }
@@ -329,6 +390,7 @@ fn sse_item(event: &SearchEvent) -> Result<Event, Infallible> {
 }
 
 async fn health(State(state): State<AppState>) -> Json<serde_json::Value> {
+    let (config, engines) = state.snapshot().await;
     let open = state.breakers.open_engines();
     let open_circuits: Vec<serde_json::Value> = open
         .iter()
@@ -343,12 +405,12 @@ async fn health(State(state): State<AppState>) -> Json<serde_json::Value> {
     let adblock_stats = state.adblock.stats();
     Json(serde_json::json!({
         "status": "ok",
-        "engines": state.engines.iter().map(|e| e.id().to_string()).collect::<Vec<_>>(),
+        "engines": engines.iter().map(|e| e.id().to_string()).collect::<Vec<_>>(),
         "cache_bytes": state.cache.used_bytes(),
         "cache_entries": state.cache.len(),
         "breakers_open": open.len(),
         "open_circuits": open_circuits,
-        "egress": format!("{:?}", state.config.egress.mode).to_lowercase(),
+        "egress": format!("{:?}", config.egress.mode).to_lowercase(),
         "adblock": {
             "enabled": adblock_stats.enabled,
             "rules": adblock_stats.total_rules,
@@ -377,13 +439,13 @@ async fn script() -> impl IntoResponse {
     )
 }
 
-fn render_badges(state: &AppState) -> Markup {
-    let (egress_class, egress_label) = match state.config.egress.mode {
+fn render_badges(state: &AppState, config: &Config) -> Markup {
+    let (egress_class, egress_label) = match config.egress.mode {
         EgressMode::Direct => ("badge badge-warn", "egress: direct (IP visible)"),
         EgressMode::Tor => ("badge badge-ok", "egress: tor"),
         EgressMode::Proxy => ("badge", "egress: proxy"),
     };
-    let cache_off = state.config.privacy.no_cache_mode || state.config.cache.max_bytes == 0;
+    let cache_off = config.privacy.no_cache_mode || config.cache.max_bytes == 0;
     let open = state.breakers.open_engines();
 
     html! {
@@ -394,7 +456,7 @@ fn render_badges(state: &AppState) -> Markup {
             } @else {
                 span class="badge" { "cache: memory" }
             }
-            @if state.config.adblock.enabled && state.adblock.is_enabled() {
+            @if config.adblock.enabled && state.adblock.is_enabled() {
                 span class="badge badge-ok" { "adblock: on" }
             } @else {
                 span class="badge" { "adblock: off" }
@@ -406,8 +468,8 @@ fn render_badges(state: &AppState) -> Markup {
     }
 }
 
-fn render_index(state: &AppState, notice: Option<&str>) -> String {
-    let theme = &state.config.ui.theme;
+fn render_index(state: &AppState, config: &Config, notice: Option<&str>) -> String {
+    let theme = &config.ui.theme;
     html! {
         (DOCTYPE)
         html lang="en" data-theme=(theme) {
@@ -422,7 +484,7 @@ fn render_index(state: &AppState, notice: Option<&str>) -> String {
                 header class="site" {
                     h1 { "Lethe" }
                     p class="tagline" { "Private metasearch. No logs, no cookies, no third-party assets." }
-                    (render_badges(state))
+                    (render_badges(state, config))
                 }
                 main {
                     form id="search-form" action="/search" method="get" {
@@ -467,8 +529,13 @@ fn render_pagination(query: &str, page: u32, has_hits: bool) -> Markup {
     }
 }
 
-fn render_results(state: &AppState, query: &str, page: u32, outcome: &SearchOutcome) -> String {
-    let config = &state.config;
+fn render_results(
+    state: &AppState,
+    config: &Config,
+    query: &str,
+    page: u32,
+    outcome: &SearchOutcome,
+) -> String {
     html! {
         (DOCTYPE)
         html lang="en" data-theme=(config.ui.theme) {
@@ -483,7 +550,7 @@ fn render_results(state: &AppState, query: &str, page: u32, outcome: &SearchOutc
                 header class="site" {
                     h1 { a href="/" { "Lethe" } }
                     p class="tagline" { "Private metasearch" }
-                    (render_badges(state))
+                    (render_badges(state, config))
                 }
                 main {
                     form id="search-form" action="/search" method="get" {

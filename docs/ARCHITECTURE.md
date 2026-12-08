@@ -359,8 +359,9 @@ network time.
 ### 6.7 Config (`config`)
 
 - Single TOML file, `serde`-deserialized, validated at startup with clear errors.
-- Hot-reload optional (SIGHUP) — reload engine enable/disable and weights without a
-  restart; never reload on every request.
+- Hot-reload (SIGHUP) — reloads engine enable/disable and weights from config without a
+  restart (process-level settings like bind/egress/cache sizing still require restart);
+  never reload on every request.
 - See `config/lethe.example.toml`.
 
 ---
