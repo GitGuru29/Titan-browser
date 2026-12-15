@@ -521,14 +521,18 @@ complexity and (with some proxies) more state.
 lethe/
 ├── Cargo.toml                # [workspace]
 ├── crates/
-│   ├── lethe-core/           # Query, RawHit, FusedHit, orchestrator, RRF, dedup
-│   ├── lethe-engines/        # Engine trait + adapters (one module per engine)
-│   ├── lethe-http/           # shared reqwest client, egress, body cap, DNS
-│   ├── lethe-cache/          # byte-budgeted sharded LRU
-│   ├── lethe-config/         # serde + toml, validation, hot-reload
-│   ├── lethe-privacy/        # URL sanitizer, header policy, redaction
-│   └── lethe-web/           # axum routes, maud templates, SSE, embedded assets
-├── src/main.rs               # binary: config → build app → serve
+│   ├── lethe-adblock/        # EasyList/ABP & hosts-file ad/tracker filter engine
+│   ├── lethe-core/           # Query, RawHit, FusedHit, orchestrator, RRF, breakers, rate limiter
+│   ├── lethe-engines/        # Engine trait + adapters (mock, DDG HTML, SearXNG, Wikipedia, Marginalia, Brave, Mojeek, Kagi)
+│   ├── lethe-http/           # shared reqwest client, egress, Tor SOCKS5 probe, body cap
+│   ├── lethe-cache/          # byte-budgeted LRU with TTL
+│   ├── lethe-config/         # serde + toml, validation, SIGHUP reload support
+│   ├── lethe-privacy/        # URL sanitizer, tracker stripping, safe hrefs
+│   └── lethe-web/            # axum routes, maud templates, SSE, media proxy, embedded assets
+├── src/main.rs               # binary: config → probes → adblock → engines → serve + SIGHUP
+├── tests/                    # workspace RSS & load regression harness + golden fixtures
+├── scripts/                  # smoke.sh & rss-bench.sh
+├── deploy/                   # hardened systemd unit (lethe.service)
 ├── config/lethe.example.toml
 └── docs/ARCHITECTURE.md
 ```
@@ -634,15 +638,15 @@ api_key_env = "LETHE_BRAVE_KEY"
 
 ## 16. Roadmap
 
-| Milestone | Scope | Exit criteria |
-|---|---|---|
-| **M0 — Skeleton** | workspace, config, axum hello, health endpoint | runs, < 15 MB idle |
-| **M1 — One engine, end-to-end** | Mojeek JSON (or DuckDuckGo HTML) adapter + SSE + basic UI | query returns results in browser |
-| **M2 — Fusion** | multi-engine fan-out, URL normalize, exact dedup, RRF, deadlines | deterministic fused output; tests |
-| **M3 — Privacy hardening** | tracker stripping, headers/CSP, redaction, no-cookie client, Tor egress | privacy regression tests pass |
-| **M4 — Resilience** | circuit breakers, rate limits, body caps, circuit UI | slow/broken engine degrades cleanly |
-| **M5 — Perf & memory** | bench harness, cache, arenas, allocator tuning | meet §9 targets |
-| **M6 — Polish** | more adapters, verticals (news/images with opt-in proxy), no-JS fallback, docs | shippable self-hosted release |
+| Milestone | Scope | Exit criteria | Status |
+|---|---|---|---|
+| **M0 — Skeleton** | workspace, config, axum hello, health endpoint | runs, < 15 MB idle | Done |
+| **M1 — One engine, end-to-end** | DuckDuckGo HTML + mock adapter + SSE + basic UI | query returns results in browser | Done |
+| **M2 — Fusion** | multi-engine fan-out, URL normalize, exact dedup, RRF, deadlines | deterministic fused output; tests | Done |
+| **M3 — Privacy hardening** | tracker stripping, headers/CSP, redaction, no-cookie client, Tor egress | privacy regression tests pass | Done |
+| **M4 — Resilience** | circuit breakers, rate limits, body caps, circuit UI | slow/broken engine degrades cleanly | Done |
+| **M5 — Perf & memory** | bench harness, cache, RSS regression suite | meet §9 targets | Done |
+| **M6 — Polish** | JSON adapters, pagination, opt-in media proxy, adblock, SIGHUP reload, docs | shippable self-hosted release | Done |
 
 ---
 
