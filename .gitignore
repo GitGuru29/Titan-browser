@@ -2,6 +2,10 @@
 /target
 **/target
 
+# C++ browser build artifacts
+browser/build/
+compile_commands.json
+
 # OS / editor noise
 .DS_Store
 *.swp

@@ -1,8 +1,10 @@
-# Lethe
+# Titan Browser & Lethe Metasearch
 
-A self-hosted, privacy-first **metasearch** engine for Linux. It does not crawl or
+This repository combines two native Linux components:
+1. **Titan Browser (`browser/`)** — A high-performance, low-RAM native **C++20 / WebKitGTK** browser with a Chrome-style UI (tab strip, collapsible colored Tab Groups, pinned tabs, audio mute, smart Omnibox, Bookmarks bar, Side Panel, Downloads manager, Floating Find bar, Web Inspector, ephemeral Incognito mode, automatic Tab Sleeping, and native compiled DFA adblocking synced with `lethe-adblock`). See [`browser/README.md`](browser/README.md).
+2. **Lethe (workspace root)** — A self-hosted, privacy-first **metasearch** engine in Rust. It does not crawl or
 index the web — it fans a query out to several upstream engines in parallel, strips
-tracking, fuses the results, and streams them to a small local web UI.
+tracking, fuses the results, and streams them to a small local web UI. Titan Browser auto-connects to (and optionally auto-spawns) Lethe as its default search engine.
 
 - **Private by default** — no query logs, no cookies, no third-party assets, no
   client-side tracking, optional Tor egress.
