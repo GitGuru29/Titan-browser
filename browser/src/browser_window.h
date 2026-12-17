@@ -88,6 +88,7 @@ private:
     GtkWidget* menu_btn_ = nullptr;
 
     GtkCssProvider* css_provider_ = nullptr;
+    GFileMonitor* theme_monitor_ = nullptr;
     std::unique_ptr<TabBar> tab_bar_;
     std::unique_ptr<Omnibox> omnibox_;
 

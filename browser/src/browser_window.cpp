@@ -77,6 +77,29 @@ BrowserWindow::BrowserWindow(GtkApplication *app, bool incognito,
     on_lethe_status_updated(bridge_.lethe->status());
   }
 
+  // Watch ~/.config/archtitan/theme.json for live ArchTitan Dark/Light theme switches
+  if (const char *home = std::getenv("HOME"); home && *home) {
+    fs::path tdir = fs::path(home) / ".config" / "archtitan";
+    std::error_code ec;
+    fs::create_directories(tdir, ec);
+    GFile *tf = g_file_new_for_path((tdir / "theme.json").c_str());
+    theme_monitor_ = g_file_monitor_file(tf, G_FILE_MONITOR_NONE, nullptr, nullptr);
+    g_object_unref(tf);
+    if (theme_monitor_) {
+      auto on_theme_changed = +[](GFileMonitor *, GFile *, GFile *,
+                                  GFileMonitorEvent ev, gpointer d) {
+        if (ev == G_FILE_MONITOR_EVENT_CHANGED ||
+            ev == G_FILE_MONITOR_EVENT_CHANGES_DONE_HINT ||
+            ev == G_FILE_MONITOR_EVENT_CREATED ||
+            ev == G_FILE_MONITOR_EVENT_MOVED_IN) {
+          static_cast<BrowserWindow *>(d)->apply_theme_and_settings();
+        }
+      };
+      g_signal_connect(theme_monitor_, "changed", G_CALLBACK(on_theme_changed),
+                       this);
+    }
+  }
+
   gtk_widget_show_all(window_);
   if (!bridge_.config->show_bookmarks_bar) {
     gtk_widget_hide(bookmarks_bar_);
@@ -88,6 +111,11 @@ BrowserWindow::~BrowserWindow() {
   if (sleep_timer_id_ != 0) {
     g_source_remove(sleep_timer_id_);
     sleep_timer_id_ = 0;
+  }
+  if (theme_monitor_) {
+    g_file_monitor_cancel(theme_monitor_);
+    g_object_unref(theme_monitor_);
+    theme_monitor_ = nullptr;
   }
   tabs_.clear();
   if (css_provider_) {
