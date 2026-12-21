@@ -282,3 +282,34 @@ async fn media_proxy_is_disabled_by_default_and_blocks_ssrf_when_enabled() {
         );
     }
 }
+
+#[tokio::test]
+async fn opensearch_descriptor_exposes_search_template_and_head_link() {
+    let index = app()
+        .oneshot(Request::builder().uri("/").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(index.status(), StatusCode::OK);
+    let html = body_text(index).await;
+    assert!(html.contains("application/opensearchdescription+xml"));
+    assert!(html.contains("href=\"/opensearch.xml\""));
+
+    let xml_resp = app()
+        .oneshot(
+            Request::builder()
+                .uri("/opensearch.xml")
+                .header("host", "search.local:8080")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(xml_resp.status(), StatusCode::OK);
+    assert_eq!(
+        xml_resp.headers().get("content-type").unwrap(),
+        "application/opensearchdescription+xml; charset=utf-8"
+    );
+    let xml = body_text(xml_resp).await;
+    assert!(xml.contains("<ShortName>Lethe</ShortName>"));
+    assert!(xml.contains("template=\"http://search.local:8080/search?q={searchTerms}\""));
+}

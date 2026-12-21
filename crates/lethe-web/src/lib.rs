@@ -94,6 +94,7 @@ pub fn router(state: AppState) -> Router {
         .route("/search", get(search_ssr))
         .route("/api/search/stream", get(search_sse))
         .route("/proxy/media", get(media::proxy_media))
+        .route("/opensearch.xml", get(opensearch))
         .route("/healthz", get(health))
         .route("/static/app.css", get(stylesheet))
         .route("/static/app.js", get(script))
@@ -419,6 +420,52 @@ async fn health(State(state): State<AppState>) -> Json<serde_json::Value> {
     }))
 }
 
+async fn opensearch(
+    State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
+) -> impl IntoResponse {
+    let raw_host = headers
+        .get(header::HOST)
+        .and_then(|v| v.to_str().ok())
+        .filter(|h| !h.is_empty())
+        .unwrap_or(state.config.server.bind.as_str());
+    let host: String = raw_host
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | ':' | '-' | '[' | ']'))
+        .collect();
+    let host = if host.is_empty() {
+        state.config.server.bind.as_str()
+    } else {
+        host.as_str()
+    };
+    let scheme = headers
+        .get("x-forwarded-proto")
+        .and_then(|v| v.to_str().ok())
+        .filter(|p| p.eq_ignore_ascii_case("https"))
+        .map(|_| "https")
+        .unwrap_or("http");
+    let origin = format!("{scheme}://{host}");
+    let body = format!(
+        concat!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n",
+            "<OpenSearchDescription xmlns=\"http://a9.com/-/spec/opensearch/1.1/\">\n",
+            "  <ShortName>Lethe</ShortName>\n",
+            "  <Description>Private self-hosted metasearch</Description>\n",
+            "  <InputEncoding>UTF-8</InputEncoding>\n",
+            "  <Url type=\"text/html\" method=\"get\" template=\"{origin}/search?q={{searchTerms}}\"/>\n",
+            "</OpenSearchDescription>\n"
+        ),
+        origin = origin
+    );
+    (
+        [(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("application/opensearchdescription+xml; charset=utf-8"),
+        )],
+        body,
+    )
+}
+
 async fn stylesheet() -> impl IntoResponse {
     (
         [(
@@ -479,6 +526,7 @@ fn render_index(state: &AppState, config: &Config, notice: Option<&str>) -> Stri
                 meta name="referrer" content="no-referrer";
                 title { "Lethe — private metasearch" }
                 link rel="stylesheet" href="/static/app.css";
+                link rel="search" type="application/opensearchdescription+xml" title="Lethe" href="/opensearch.xml";
             }
             body {
                 header class="site" {
@@ -545,6 +593,7 @@ fn render_results(
                 meta name="referrer" content="no-referrer";
                 title { "Lethe — " (query) }
                 link rel="stylesheet" href="/static/app.css";
+                link rel="search" type="application/opensearchdescription+xml" title="Lethe" href="/opensearch.xml";
             }
             body {
                 header class="site" {

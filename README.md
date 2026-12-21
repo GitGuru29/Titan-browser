@@ -95,6 +95,7 @@ See [`config/lethe.example.toml`](config/lethe.example.toml) for all options.
 | `GET /search?q=…` | Server-rendered results (no-JS fallback) |
 | `GET /api/search/stream?q=…` | SSE: `start`, `partial`, `engine_error`, `final`, `done` |
 | `GET /proxy/media?url=…` | Opt-in, SSRF-guarded image proxy (`ui.load_remote_media`) |
+| `GET /opensearch.xml` | OpenSearch descriptor so browsers can add Lethe as a search engine |
 | `GET /healthz` | Status, enabled engines, cache usage, egress mode |
 | `GET /static/app.{css,js}` | Embedded assets, served locally |
 
