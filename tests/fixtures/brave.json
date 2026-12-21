@@ -1,0 +1,22 @@
+{
+  "type": "search",
+  "query": {
+    "original": "rust metasearch",
+    "more_results_available": true
+  },
+  "web": {
+    "type": "search",
+    "results": [
+      {
+        "title": "The Cargo Book",
+        "url": "https://doc.rust-lang.org/cargo/",
+        "description": "Cargo is the Rust package manager."
+      },
+      {
+        "title": "Crates.io",
+        "url": "https://crates.io/",
+        "description": "The Rust community crate registry."
+      }
+    ]
+  }
+}

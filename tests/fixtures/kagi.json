@@ -1,0 +1,27 @@
+{
+  "meta": {
+    "id": "fixture-01",
+    "ms": 118
+  },
+  "data": [
+    {
+      "t": 0,
+      "url": "https://kagi.example/privacy",
+      "title": "Private Metasearch Design",
+      "snippet": "Zero-cookie federation and reciprocal rank fusion."
+    },
+    {
+      "t": 1,
+      "list": [
+        "metasearch engines",
+        "reciprocal rank fusion"
+      ]
+    },
+    {
+      "t": 0,
+      "url": "https://axum.example/sse",
+      "title": "Streaming SSE in Axum",
+      "snippet": "Progressive result updates without WebSockets."
+    }
+  ]
+}
