@@ -1,4 +1,4 @@
-# Lethe
+# Lethe for Titan browser
 
 A self-hosted, privacy-first **metasearch** engine for Linux. It does not crawl or
 index the web — it fans a query out to several upstream engines in parallel, strips
