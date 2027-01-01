@@ -5,8 +5,10 @@
 #include "lethe_manager.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <gtk/gtk.h>
 #include <iostream>
+#include <malloc.h>
 #include <memory>
 #include <string>
 #include <vector>
@@ -63,15 +65,16 @@ static void configure_memory_pressure(int max_ram_mb) {
     WebKitMemoryPressureSettings* mps = webkit_memory_pressure_settings_new();
     webkit_memory_pressure_settings_set_memory_limit(mps, static_cast<guint>(std::clamp(max_ram_mb, 128, 2048)));
     // Set strict threshold BEFORE conservative threshold (WebKit asserts conservative < strict)
-    webkit_memory_pressure_settings_set_strict_threshold(mps, 0.75);
-    webkit_memory_pressure_settings_set_conservative_threshold(mps, 0.50);
+    webkit_memory_pressure_settings_set_strict_threshold(mps, 0.65);
+    webkit_memory_pressure_settings_set_conservative_threshold(mps, 0.35);
     webkit_memory_pressure_settings_set_kill_threshold(mps, 0.0);
-    webkit_memory_pressure_settings_set_poll_interval(mps, 15.0);
+    webkit_memory_pressure_settings_set_poll_interval(mps, 10.0);
     webkit_website_data_manager_set_memory_pressure_settings(mps);
     webkit_memory_pressure_settings_free(mps);
 }
 
 int main(int argc, char** argv) {
+    setenv("MALLOC_ARENA_MAX", "2", 0);
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i] ? argv[i] : "";
         if (arg == "--version" || arg == "-v") {
@@ -114,6 +117,7 @@ int main(int argc, char** argv) {
             [st](size_t count) {
                 for (auto& w : st->windows) w->on_adblock_ready(count);
             });
+        malloc_trim(0);
     }), &state);
 
     g_signal_connect(app, "command-line",

@@ -16,6 +16,8 @@ struct BrowserTabCallbacks {
     std::function<void(int tab_id, const std::string& url, const std::string& title)> on_page_committed;
     std::function<void(const std::string& url, bool switch_to)> on_open_new_tab;
     std::function<void(bool fullscreen)> on_fullscreen_changed;
+    std::function<bool()> is_lethe_online;
+    std::function<void()> on_lethe_requested;
 };
 
 class BrowserTab {

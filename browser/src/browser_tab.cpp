@@ -3,8 +3,92 @@
 #include <algorithm>
 #include <cairo.h>
 #include <cmath>
+#include <cstdlib>
+#include <sstream>
 
 namespace titan {
+
+static std::string html_escape_tab(const std::string& in) {
+    std::string out;
+    out.reserve(in.size() + 16);
+    for (char c : in) {
+        switch (c) {
+            case '&': out += "&amp;"; break;
+            case '<': out += "&lt;"; break;
+            case '>': out += "&gt;"; break;
+            case '"': out += "&quot;"; break;
+            case '\'': out += "&#39;"; break;
+            default: out.push_back(c); break;
+        }
+    }
+    return out;
+}
+
+static std::string url_decode_tab(const std::string& in) {
+    std::string out;
+    out.reserve(in.size());
+    for (size_t i = 0; i < in.size(); ++i) {
+        if (in[i] == '+') {
+            out.push_back(' ');
+        } else if (in[i] == '%' && i + 2 < in.size()) {
+            char hex[3] = {in[i + 1], in[i + 2], '\0'};
+            char* end = nullptr;
+            long val = std::strtol(hex, &end, 16);
+            if (end == hex + 2) {
+                out.push_back(static_cast<char>(val));
+                i += 2;
+            } else {
+                out.push_back(in[i]);
+            }
+        } else {
+            out.push_back(in[i]);
+        }
+    }
+    return out;
+}
+
+static bool match_lethe_uri(const std::string& uri, const BrowserConfig* cfg,
+                            std::string* out_search_query = nullptr) {
+    std::string base = (cfg && !cfg->lethe_url.empty()) ? cfg->lethe_url : "http://127.0.0.1:8080";
+    while (!base.empty() && base.back() == '/') base.pop_back();
+    if (base.empty()) return false;
+
+    auto is_prefix_match = [&](const std::string& prefix) -> bool {
+        if (uri == prefix) return true;
+        if (uri.rfind(prefix + "/", 0) == 0) return true;
+        if (uri.rfind(prefix + "?", 0) == 0) return true;
+        return false;
+    };
+
+    bool matched = is_prefix_match(base);
+    // Also catch localhost alias when configured on 127.0.0.1 (or vice versa)
+    if (!matched) {
+        const std::string loop_ip = "http://127.0.0.1:";
+        const std::string loop_host = "http://localhost:";
+        if (base.rfind(loop_ip, 0) == 0) {
+            matched = is_prefix_match(loop_host + base.substr(loop_ip.size()));
+        } else if (base.rfind(loop_host, 0) == 0) {
+            matched = is_prefix_match(loop_ip + base.substr(loop_host.size()));
+        }
+    }
+
+    if (matched && out_search_query) {
+        out_search_query->clear();
+        auto qmark = uri.find('?');
+        if (qmark != std::string::npos) {
+            std::istringstream iss(uri.substr(qmark + 1));
+            std::string kv;
+            while (std::getline(iss, kv, '&')) {
+                auto eq = kv.find('=');
+                if (eq != std::string::npos && kv.substr(0, eq) == "q") {
+                    *out_search_query = url_decode_tab(kv.substr(eq + 1));
+                    break;
+                }
+            }
+        }
+    }
+    return matched;
+}
 
 BrowserTab::BrowserTab(int id,
                        WebKitWebContext* web_context,
@@ -135,19 +219,33 @@ BrowserTab::BrowserTab(int id,
                              return TRUE;
                          }
                          if (type == WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION &&
-                             self->config_ && self->config_->strip_trackers) {
+                             self->config_) {
                              auto* nav = webkit_navigation_policy_decision_get_navigation_action(
                                  WEBKIT_NAVIGATION_POLICY_DECISION(decision));
                              WebKitURIRequest* req = webkit_navigation_action_get_request(nav);
                              const char* uri = req ? webkit_uri_request_get_uri(req) : nullptr;
-                             if (uri && (std::string(uri).rfind("http://", 0) == 0 ||
-                                         std::string(uri).rfind("https://", 0) == 0)) {
-                                 bool stripped = false;
-                                 std::string clean = AdblockEngine::strip_tracking_params(uri, &stripped);
-                                 if (stripped && clean != uri) {
+                             if (uri) {
+                                 std::string query;
+                                 if (match_lethe_uri(uri, self->config_, &query) &&
+                                     self->cb_.is_lethe_online && !self->cb_.is_lethe_online()) {
+                                     if (self->cb_.on_lethe_requested) self->cb_.on_lethe_requested();
+                                     std::string next_url = query.empty()
+                                         ? std::string("titan://lethe?autostart=1")
+                                         : self->config_->build_search_url(query, false);
                                      webkit_policy_decision_ignore(decision);
-                                     webkit_web_view_load_uri(v, clean.c_str());
+                                     webkit_web_view_load_uri(v, next_url.c_str());
                                      return TRUE;
+                                 }
+                                 if (self->config_->strip_trackers &&
+                                     (std::string(uri).rfind("http://", 0) == 0 ||
+                                      std::string(uri).rfind("https://", 0) == 0)) {
+                                     bool stripped = false;
+                                     std::string clean = AdblockEngine::strip_tracking_params(uri, &stripped);
+                                     if (stripped && clean != uri) {
+                                         webkit_policy_decision_ignore(decision);
+                                         webkit_web_view_load_uri(v, clean.c_str());
+                                         return TRUE;
+                                     }
                                  }
                              }
                          }
@@ -225,6 +323,60 @@ BrowserTab::BrowserTab(int id,
                          auto* self = static_cast<BrowserTab*>(d);
                          if (self->cb_.on_fullscreen_changed) self->cb_.on_fullscreen_changed(false);
                          return FALSE;
+                     }),
+                     this);
+
+    g_signal_connect(web_view_, "load-failed",
+                     G_CALLBACK(+[](WebKitWebView* v, WebKitLoadEvent, const gchar* failing_uri,
+                                    GError* err, gpointer d) -> gboolean {
+                         if (err && (g_error_matches(err, WEBKIT_NETWORK_ERROR, WEBKIT_NETWORK_ERROR_CANCELLED) ||
+                                     g_error_matches(err, WEBKIT_PLUGIN_ERROR, WEBKIT_PLUGIN_ERROR_WILL_HANDLE_LOAD) ||
+                                     g_error_matches(err, WEBKIT_POLICY_ERROR, WEBKIT_POLICY_ERROR_FRAME_LOAD_INTERRUPTED_BY_POLICY_CHANGE))) {
+                             return FALSE;
+                         }
+                         auto* self = static_cast<BrowserTab*>(d);
+                         const std::string uri = failing_uri ? failing_uri : "";
+                         std::string query;
+                         if (match_lethe_uri(uri, self->config_, &query)) {
+                             if (self->cb_.on_lethe_requested) self->cb_.on_lethe_requested();
+                             std::string target = (!query.empty() && self->config_)
+                                 ? self->config_->build_search_url(query, false)
+                                 : std::string("titan://lethe?autostart=1");
+                             std::string redir =
+                                 "<!DOCTYPE html><html><head><meta http-equiv='refresh' content='0;url=" +
+                                 html_escape_tab(target) +
+                                 "'></head><body style='background:#0b1020;color:#e5e7eb;font-family:sans-serif;padding:40px;'>"
+                                 "<p>Redirecting to Lethe diagnostics...</p></body></html>";
+                             webkit_web_view_load_alternate_html(v, redir.c_str(), uri.c_str(), nullptr);
+                             return TRUE;
+                         }
+
+                         const ThemePalette pal = load_archtitan_theme(self->config_ ? self->config_->theme_mode : "auto");
+                         const std::string reason = (err && err->message) ? err->message : "Unable to load this page.";
+                         std::ostringstream html;
+                         html << "<!DOCTYPE html><html><head><meta charset='utf-8'><title>Page Unavailable</title>"
+                              << "<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;"
+                              << "background:" << pal.crust << ";color:" << pal.text_high
+                              << ";font-family:Inter,'JetBrains Mono',sans-serif;}"
+                              << ".card{max-width:560px;background:" << pal.mantle << ";border:1px solid " << pal.border
+                              << ";border-radius:16px;padding:28px;box-shadow:0 12px 32px rgba(0,0,0,0.35);}"
+                              << "h1{margin:0 0 10px;font-size:20px;}"
+                              << ".uri{font-family:monospace;font-size:12px;color:" << pal.text_low << ";word-break:break-all;margin-bottom:14px;}"
+                              << ".msg{color:" << pal.text_mid << ";font-size:14px;line-height:1.5;margin-bottom:20px;}"
+                              << ".actions{display:flex;gap:10px;flex-wrap:wrap;}"
+                              << "a.btn{display:inline-block;padding:9px 18px;border-radius:999px;text-decoration:none;font-weight:600;font-size:13px;"
+                              << "background:" << pal.accent << ";color:#fff;}"
+                              << "a.ghost{background:" << pal.surface0 << ";color:" << pal.text_high << ";}"
+                              << "</style></head><body><div class='card'>"
+                              << "<h1>Could not load page</h1>"
+                              << "<div class='uri'>" << html_escape_tab(uri) << "</div>"
+                              << "<div class='msg'>" << html_escape_tab(reason) << "</div>"
+                              << "<div class='actions'>"
+                              << "<a class='btn' href='" << html_escape_tab(uri) << "'>Try Again</a>"
+                              << "<a class='btn ghost' href='titan://newtab'>New Tab</a>"
+                              << "</div></div></body></html>";
+                         webkit_web_view_load_alternate_html(v, html.str().c_str(), uri.c_str(), nullptr);
+                         return TRUE;
                      }),
                      this);
 

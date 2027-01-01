@@ -365,15 +365,45 @@ static std::string render_downloads(InternalPageContext *ctx,
 }
 
 static std::string render_lethe_page(InternalPageContext *ctx,
-                                     const ThemePalette &pal) {
+                                     const ThemePalette &pal,
+                                     bool autostart = false) {
   const auto &st = ctx->lethe->status();
   std::ostringstream b;
+  if (autostart && !st.online && st.binary_found) {
+    b << "<meta http-equiv='refresh' content='1;url=titan://lethe?autostart=1'>";
+  } else if (autostart && st.online) {
+    b << "<meta http-equiv='refresh' content='0;url=" << html_escape(st.base_url) << "/'>";
+  }
   b << "<h1><span>Lethe Metasearch Engine</span><span>"
-    << "<a class='btn btn-ghost' href='titan://newtab'>New Tab</a> "
-    << "<a class='btn' href='" << html_escape(st.base_url)
-    << "/'>Open Lethe UI</a>"
-    << "</span></h1>"
-    << "<div class='card'><h2>Live Sidecar Telemetry</h2>"
+    << "<a class='btn btn-ghost' href='titan://newtab'>New Tab</a> ";
+  if (st.online) {
+    b << "<a class='btn' href='" << html_escape(st.base_url)
+      << "/'>Open Lethe UI</a>";
+  } else {
+    b << "<a class='btn' href='titan://lethe?autostart=1'>Retry Lethe</a>";
+  }
+  b << "</span></h1>";
+
+  if (!st.online) {
+    b << "<div class='card' style='border-color:var(--warn);'>"
+      << "<h2>" << (st.binary_found ? "Starting Lethe Sidecar" : "Lethe Binary Not Installed") << "</h2>"
+      << "<p class='meta' style='font-size:13px;color:var(--mid);margin:0 0 14px;'>";
+    if (st.binary_found) {
+      b << "Waiting for Lethe on <code>" << html_escape(st.base_url)
+        << "</code>. This page refreshes automatically once ready, or search below using DuckDuckGo fallback.";
+    } else {
+      b << "The native Rust binary <code>/usr/local/bin/lethe</code> is missing, so <code>"
+        << html_escape(st.base_url)
+        << "</code> is unreachable and Omnibox searches fall back to DuckDuckGo.<br><br>"
+        << "Install Cargo/Rust and build from the repo root:<br>"
+        << "<code>sudo pacman -S --needed rust &amp;&amp; ./scripts/build-staged.sh</code></p>";
+    }
+    b << "<form class='search-box' style='margin-top:12px;' method='GET' action='titan://search'>"
+      << "<input type='text' name='q' placeholder='Search immediately via fallback engine...'>"
+      << "<button class='btn' type='submit'>Search</button></form></div>";
+  }
+
+  b << "<div class='card'><h2>Live Sidecar Telemetry</h2>"
     << "<div class='row'><span>Status</span><strong>"
     << (st.online ? "Online" : "Offline (Fallback Active)") << "</strong></div>"
     << "<div class='row'><span>Endpoint</span><span>"
@@ -544,7 +574,16 @@ static void handle_titan_scheme(WebKitURISchemeRequest *req,
   }
   if (path == "lethe") {
     ctx->lethe->probe_now();
-    finish_html(req, render_lethe_page(ctx, pal));
+    const bool autostart = params.count("autostart") > 0;
+    if (autostart && ctx->lethe->is_online()) {
+      std::string redir = "<!DOCTYPE html><html><head><meta "
+                          "http-equiv='refresh' content='0;url=" +
+                          html_escape(ctx->lethe->base_url() + "/") +
+                          "'></head><body></body></html>";
+      finish_html(req, redir);
+      return;
+    }
+    finish_html(req, render_lethe_page(ctx, pal, autostart));
     return;
   }
   if (path == "settings") {

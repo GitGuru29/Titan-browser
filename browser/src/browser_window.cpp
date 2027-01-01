@@ -164,7 +164,7 @@ void BrowserWindow::init_webkit() {
   webkit_web_context_set_process_model(
       web_context_, WEBKIT_PROCESS_MODEL_MULTIPLE_SECONDARY_PROCESSES);
   webkit_web_context_set_cache_model(web_context_,
-                                     WEBKIT_CACHE_MODEL_WEB_BROWSER);
+                                     WEBKIT_CACHE_MODEL_DOCUMENT_BROWSER);
 
   // Register titan:// internal pages
   internal_ctx_.config = bridge_.config;
@@ -829,6 +829,22 @@ void BrowserWindow::on_lethe_status_updated(const LetheStatus &st) {
             : "Lethe binary missing from /usr/local/bin/lethe — searches "
               "fall back to DuckDuckGo (click for build instructions)");
   }
+
+  const bool online_changed = (st.online != prev_lethe_online_);
+  const bool binary_changed = (st.binary_found != prev_lethe_binary_found_);
+  prev_lethe_online_ = st.online;
+  prev_lethe_binary_found_ = st.binary_found;
+  if (online_changed || binary_changed) {
+    for (const auto &t : tabs_) {
+      if (t->is_sleeping())
+        continue;
+      const std::string cur = t->url();
+      if (cur.rfind("titan://newtab", 0) == 0 ||
+          cur.rfind("titan://lethe", 0) == 0) {
+        t->reload(false);
+      }
+    }
+  }
 }
 
 void BrowserWindow::on_adblock_ready(size_t) { apply_theme_and_settings(); }
@@ -861,6 +877,13 @@ void BrowserWindow::open_tab(const std::string &url, bool switch_to,
       gtk_window_unfullscreen(GTK_WINDOW(window_));
       gtk_widget_show(chrome_vbox_);
     }
+  };
+  cb.is_lethe_online = [this]() {
+    return bridge_.lethe && bridge_.lethe->is_online();
+  };
+  cb.on_lethe_requested = [this]() {
+    if (bridge_.lethe)
+      bridge_.lethe->probe_now();
   };
 
   auto tab = std::make_unique<BrowserTab>(id, web_context_, content_manager_,

@@ -100,6 +100,8 @@ private:
     int next_tab_id_ = 1;
     int active_tab_id_ = -1;
     bool is_fullscreen_ = false;
+    bool prev_lethe_online_ = false;
+    bool prev_lethe_binary_found_ = false;
     guint sleep_timer_id_ = 0;
 
     void init_webkit();
