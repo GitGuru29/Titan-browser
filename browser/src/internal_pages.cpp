@@ -225,6 +225,9 @@ static std::string render_newtab(InternalPageContext *ctx,
     b << "<span class='pill'><span class='dot dot-ok'></span>Lethe Online ("
       << st.engines.size() << " engines &middot; " << html_escape(st.egress)
       << ")</span>";
+  } else if (!st.binary_found) {
+    b << "<span class='pill'><span class='dot dot-warn'></span>Lethe Unavailable "
+         "(binary not installed &middot; Fallback: DuckDuckGo)</span>";
   } else {
     b << "<span class='pill'><span class='dot dot-warn'></span>Lethe Offline "
          "(Fallback: DuckDuckGo)</span>";

@@ -52,6 +52,8 @@ private:
     StatusCallback on_status_;
     SoupSession* soup_ = nullptr;
     guint poll_timer_id_ = 0;
+    guint retry_timer_id_ = 0;
+    int retry_attempts_left_ = 0;
     pid_t child_pid_ = -1;
     bool spawn_attempted_ = false;
     bool probing_ = false;

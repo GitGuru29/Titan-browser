@@ -812,9 +812,22 @@ void BrowserWindow::on_lethe_status_updated(const LetheStatus &st) {
     std::string lbl = "Lethe · " + std::to_string(st.engines.size());
     gtk_button_set_label(GTK_BUTTON(lethe_btn_), lbl.c_str());
     gtk_style_context_add_class(sc, "titan-pill-online");
+    gtk_widget_set_tooltip_text(
+        lethe_btn_,
+        ("Lethe Metasearch Online (" + st.base_url + ", " + st.egress + ")")
+            .c_str());
   } else {
-    gtk_button_set_label(GTK_BUTTON(lethe_btn_), "Lethe · Fallback");
+    gtk_button_set_label(
+        GTK_BUTTON(lethe_btn_),
+        st.binary_found ? "Lethe · Offline" : "Lethe · Unavailable");
     gtk_style_context_add_class(sc, "titan-pill-fallback");
+    gtk_widget_set_tooltip_text(
+        lethe_btn_,
+        st.binary_found
+            ? "Lethe sidecar offline — searches fall back to DuckDuckGo "
+              "(click for diagnostics)"
+            : "Lethe binary missing from /usr/local/bin/lethe — searches "
+              "fall back to DuckDuckGo (click for build instructions)");
   }
 }
 

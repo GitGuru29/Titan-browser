@@ -40,6 +40,8 @@ void LetheManager::set_status_callback(StatusCallback cb) {
 void LetheManager::update_config(const BrowserConfig& config) {
     config_ = config;
     status_.base_url = base_url();
+    spawn_attempted_ = false;
+    status_.binary_found = !locate_lethe_binary().empty();
     probe_now();
 }
 
@@ -104,13 +106,13 @@ std::string LetheManager::locate_lethe_config() const {
 
 bool LetheManager::try_spawn_sidecar() {
     if (!config_.lethe_auto_start || spawn_attempted_) return false;
-    spawn_attempted_ = true;
 
     const std::string bin = locate_lethe_binary();
     status_.binary_found = !bin.empty();
     if (bin.empty()) {
         return false;
     }
+    spawn_attempted_ = true;
 
     const std::string cfg = locate_lethe_config();
     pid_t pid = fork();
@@ -147,6 +149,11 @@ void LetheManager::start() {
 }
 
 void LetheManager::stop() {
+    retry_attempts_left_ = 0;
+    if (retry_timer_id_ != 0) {
+        g_source_remove(retry_timer_id_);
+        retry_timer_id_ = 0;
+    }
     if (poll_timer_id_ != 0) {
         g_source_remove(poll_timer_id_);
         poll_timer_id_ = 0;
@@ -185,6 +192,10 @@ void LetheManager::probe_now() {
             child_pid_ = -1;
             status_.managed_by_browser = false;
         }
+    }
+
+    if (!status_.online) {
+        status_.binary_found = !locate_lethe_binary().empty();
     }
 
     probing_ = true;
@@ -241,15 +252,31 @@ void LetheManager::on_health_response(GObject* source, GAsyncResult* res, gpoint
     }
     if (err) g_error_free(err);
 
-    if (!ok) {
+    if (ok) {
+        self->retry_attempts_left_ = 0;
+        if (self->retry_timer_id_ != 0) {
+            g_source_remove(self->retry_timer_id_);
+            self->retry_timer_id_ = 0;
+        }
+    } else {
         self->status_.online = false;
         self->status_.engines.clear();
         if (self->try_spawn_sidecar()) {
-            // Re-probe quickly after spawning lethe sidecar
-            g_timeout_add(900, [](gpointer d) -> gboolean {
-                static_cast<LetheManager*>(d)->probe_now();
-                return G_SOURCE_REMOVE;
-            }, self);
+            // Re-probe at short stepped intervals after spawning sidecar so cold starts connect quickly.
+            self->retry_attempts_left_ = 8;
+            if (self->retry_timer_id_ == 0) {
+                self->retry_timer_id_ = g_timeout_add(350, [](gpointer d) -> gboolean {
+                    auto* m = static_cast<LetheManager*>(d);
+                    if (m->status_.online || m->retry_attempts_left_ <= 0) {
+                        m->retry_timer_id_ = 0;
+                        m->retry_attempts_left_ = 0;
+                        return G_SOURCE_REMOVE;
+                    }
+                    --m->retry_attempts_left_;
+                    m->probe_now();
+                    return G_SOURCE_CONTINUE;
+                }, self);
+            }
         }
     }
 
