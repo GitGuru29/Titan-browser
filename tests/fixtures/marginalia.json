@@ -1,0 +1,16 @@
+{
+  "query": "small web rust",
+  "license": "This data is provided under the CC-BY-NC-SA 4.0 license.",
+  "results": [
+    {
+      "url": "https://indie.example/small-web",
+      "title": "Notes on the Small Web",
+      "description": "Exploring independent websites indexed by Marginalia."
+    },
+    {
+      "url": "https://rust-notes.example/async",
+      "title": "Async I/O Without Allocation",
+      "description": "Keeping memory flat in network services."
+    }
+  ]
+}

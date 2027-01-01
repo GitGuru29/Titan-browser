@@ -10,13 +10,24 @@ use lethe_core::{Engine, EngineError, Query, RawHit, SearchCtx};
 
 use super::common::{send_and_read, strip_tags, unescape_html};
 
+const DEFAULT_ENDPOINT: &str = "https://html.duckduckgo.com/html/";
+
 pub struct DuckDuckGoEngine {
+    endpoint: String,
     weight: f32,
 }
 
 impl DuckDuckGoEngine {
     pub fn new(weight: f32) -> Self {
-        Self { weight }
+        Self::with_endpoint(weight, None)
+    }
+
+    pub fn with_endpoint(weight: f32, endpoint: Option<String>) -> Self {
+        let endpoint = endpoint
+            .map(|u| u.trim().to_string())
+            .filter(|u| !u.is_empty())
+            .unwrap_or_else(|| DEFAULT_ENDPOINT.to_string());
+        Self { endpoint, weight }
     }
 }
 
@@ -34,7 +45,7 @@ impl Engine for DuckDuckGoEngine {
         let request = ctx
             .http
             .client()
-            .get("https://html.duckduckgo.com/html/")
+            .get(&self.endpoint)
             .query(&[("q", q.raw.as_str())])
             .header("Accept-Language", "en-US,en;q=0.9")
             .header(

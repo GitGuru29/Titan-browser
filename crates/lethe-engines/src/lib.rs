@@ -38,7 +38,10 @@ pub fn build_engines(cfg: &Config) -> Vec<Arc<dyn Engine>> {
         match ec.kind.as_str() {
             "mock" => out.push(Arc::new(MockEngine::new(name.clone(), ec.weight))),
             "html" if matches!(name.as_str(), "duckduckgo" | "duckduckgo_html") => {
-                out.push(Arc::new(DuckDuckGoEngine::new(ec.weight)));
+                let endpoint = ec.base_url.clone().or_else(|| ec.website.clone());
+                out.push(Arc::new(DuckDuckGoEngine::with_endpoint(
+                    ec.weight, endpoint,
+                )));
             }
             "searxng" => push_searxng(&mut out, name, ec),
             "json" if name.starts_with("searx") => push_searxng(&mut out, name, ec),

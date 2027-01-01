@@ -1,0 +1,19 @@
+{
+  "batchcomplete": "",
+  "query": {
+    "search": [
+      {
+        "ns": 0,
+        "title": "Rust (programming language)",
+        "pageid": 30016162,
+        "snippet": "<span class=\"searchmatch\">Rust</span> is a general-purpose programming language emphasizing performance &amp; safety."
+      },
+      {
+        "ns": 0,
+        "title": "Systems programming",
+        "pageid": 236592,
+        "snippet": "Systems programming involves designing &amp; implementing system software."
+      }
+    ]
+  }
+}

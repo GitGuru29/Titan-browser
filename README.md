@@ -1,4 +1,5 @@
 # Titan Browser & Lethe Metasearch
+# Lethe for Titan browser
 
 This repository combines two native Linux components:
 1. **Titan Browser (`browser/`)** — A high-performance, low-RAM native **C++20 / WebKitGTK** browser with a Chrome-style UI (tab strip, collapsible colored Tab Groups, pinned tabs, audio mute, smart Omnibox, Bookmarks bar, Side Panel, Downloads manager, Floating Find bar, Web Inspector, ephemeral Incognito mode, automatic Tab Sleeping, and native compiled DFA adblocking synced with `lethe-adblock`). See [`browser/README.md`](browser/README.md).
@@ -97,6 +98,7 @@ See [`config/lethe.example.toml`](config/lethe.example.toml) for all options.
 | `GET /search?q=…` | Server-rendered results (no-JS fallback) |
 | `GET /api/search/stream?q=…` | SSE: `start`, `partial`, `engine_error`, `final`, `done` |
 | `GET /proxy/media?url=…` | Opt-in, SSRF-guarded image proxy (`ui.load_remote_media`) |
+| `GET /opensearch.xml` | OpenSearch descriptor so browsers can add Lethe as a search engine |
 | `GET /healthz` | Status, enabled engines, cache usage, egress mode |
 | `GET /static/app.{css,js}` | Embedded assets, served locally |
 

@@ -1,0 +1,21 @@
+{
+  "response": {
+    "status": "OK",
+    "head": {
+      "query": "rust metasearch",
+      "return": 2
+    },
+    "results": [
+      {
+        "title": "Mojeek Search",
+        "url": "https://www.mojeek.com/",
+        "desc": "An independent search engine that does not track you."
+      },
+      {
+        "title": "Rust Standard Library",
+        "url": "https://doc.rust-lang.org/std/",
+        "desc": "API documentation for the Rust standard library."
+      }
+    ]
+  }
+}
